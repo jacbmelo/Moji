@@ -77,6 +77,7 @@ function defaults(): Settings {
     autoSave: true,
     reopenFiles: true,
     alwaysShowTabs: false,
+    editorFontFamily: '',
     viewMode: 'view' as const,
     outlineVisible: true,
     recentFiles: []
@@ -147,6 +148,7 @@ export function getSettings(): Settings {
       autoSave: typeof raw.autoSave === 'boolean' ? raw.autoSave : base.autoSave,
       reopenFiles: typeof raw.reopenFiles === 'boolean' ? raw.reopenFiles : base.reopenFiles,
       alwaysShowTabs: typeof raw.alwaysShowTabs === 'boolean' ? raw.alwaysShowTabs : base.alwaysShowTabs,
+      editorFontFamily: typeof raw.editorFontFamily === 'string' ? raw.editorFontFamily : base.editorFontFamily,
       session: sanitizeSession(raw.session),
       windowSessions: sanitizeWindowSessions(raw.windowSessions, sanitizeWindowBounds),
       viewMode: raw.viewMode === 'edit' ? 'edit' : base.viewMode,
@@ -179,6 +181,7 @@ export function updateSettings(patch: Partial<Settings>): Settings {
     autoSave: typeof merged.autoSave === 'boolean' ? merged.autoSave : true,
     reopenFiles: typeof merged.reopenFiles === 'boolean' ? merged.reopenFiles : true,
     alwaysShowTabs: merged.alwaysShowTabs === true,
+    editorFontFamily: typeof merged.editorFontFamily === 'string' ? merged.editorFontFamily : '',
     session: sanitizeSession(merged.session),
     windowSessions: sanitizeWindowSessions(merged.windowSessions, sanitizeWindowBounds),
     viewMode: merged.viewMode === 'edit' ? 'edit' : 'view',

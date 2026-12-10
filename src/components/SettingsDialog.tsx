@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LANGUAGES } from '../i18n'
 import { IconSettings, IconX } from './icons'
+import { plusFontFamilyCss } from '../lib/plusFonts'
+import { PlusFontOptions } from './PlusFontOptions'
 import { PREVIEW_WIDTH_MAX, PREVIEW_WIDTH_MIN, PREVIEW_WIDTH_STEP, isThemePreference, type Language, type Settings, type ThemePreference } from '../../electron/shared'
 
 interface SettingsDialogProps {
@@ -255,8 +257,14 @@ export function SettingsDialog({ settings, onClose, onChange }: SettingsDialogPr
                       {font.label}
                     </option>
                   ))}
+                  {/* Moji Plus: the fonts installed on the system, and a saved one that is not (see FORK.md). */}
+                  <PlusFontOptions current={settings.previewFontFamily} builtIn={FONT_FAMILIES.map((font) => font.value)} />
                 </select>
               </label>
+              {/* Moji Plus: a line in the chosen font, since the native pop-up lists names only. */}
+              <p className="plus-font-sample" style={{ fontFamily: plusFontFamilyCss(settings.previewFontFamily) }}>
+                {t('plus.fonts.sample')}
+              </p>
 
               <label className="settings-field">
                 <span className="settings-field__label">{t('settingsDialog.fontSize')}</span>
@@ -317,6 +325,22 @@ export function SettingsDialog({ settings, onClose, onChange }: SettingsDialogPr
             </h3>
 
             <div className="settings-field-list">
+              <label className="settings-field">
+                {/* Moji Plus: the editor font, empty for the theme's monospaced stack (see FORK.md). */}
+                <span className="settings-field__label">{t('settingsDialog.fontFamily')}</span>
+                <select
+                  className="select settings-field__control"
+                  value={settings.editorFontFamily}
+                  onChange={(e) => onChange({ editorFontFamily: e.target.value })}
+                >
+                  <option value="">{t('plus.fonts.default')}</option>
+                  <PlusFontOptions current={settings.editorFontFamily} builtIn={['']} splitMonospaced />
+                </select>
+              </label>
+              <p className="plus-font-sample plus-font-sample--code" style={{ fontFamily: plusFontFamilyCss(settings.editorFontFamily, 'var(--font-mono)') }}>
+                {'const sample = [0, 1, 2] // O0 l1I {}'}
+              </p>
+
               <label className="settings-field">
                 <span className="settings-field__label">{t('settingsDialog.fontSize')}</span>
                 <input

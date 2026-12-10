@@ -73,6 +73,8 @@ export interface Settings {
   reopenFiles: boolean
   /** Moji Plus: keep the tab bar visible with a single document. */
   alwaysShowTabs: boolean
+  /** Moji Plus: source editor font family; empty for the theme's monospaced stack (see FORK.md). */
+  editorFontFamily: string
   /** Tabs open when the app was last used, so the next launch can restore them in order. */
   session?: SessionState
   /** Moji Plus: every window of the last session; `session` keeps the focused one for older versions. */

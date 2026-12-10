@@ -1375,3 +1375,28 @@
 :root[data-platform][data-plus-drop-target] .document-tabs::before {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
+
+/* Moji Plus: a line in the chosen preview font, under its pop-up (PlusFontOptions). */
+.plus-font-sample {
+  margin: -4px 0 0;
+  font-size: 15px;
+  line-height: 1.3;
+  color: var(--text);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.plus-settings-window .settings-dialog__body > .settings-section .settings-field-list > .plus-font-sample {
+  grid-column: 2;
+}
+
+/* Moji Plus: the editor font chosen in Settings (`--plus-editor-font` on `.editor-pane`, set by Editor.tsx). */
+:root[data-platform] .cm-editor,
+:root[data-platform] .cm-editor .cm-scroller {
+  font-family: var(--plus-editor-font, var(--font-mono));
+}
+
+.plus-font-sample--code {
+  font-size: 13px;
+}

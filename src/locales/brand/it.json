@@ -136,6 +136,14 @@
     "tabs": {
       "moveToNewWindow": "Sposta in una nuova finestra",
       "moveToWindow": "Sposta nella finestra"
+    },
+    "fonts": {
+      "installed": "Caratteri installati",
+      "notInstalled": "{{name}} (non installato)",
+      "sample": "Ma la volpe col suo balzo ha raggiunto il quieto Fido.",
+      "default": "Predefinito",
+      "monospaced": "A spaziatura fissa",
+      "other": "Altri caratteri"
     }
   },
   "notice": {

@@ -136,6 +136,14 @@
     "tabs": {
       "moveToNewWindow": "Move to New Window",
       "moveToWindow": "Move to Window"
+    },
+    "fonts": {
+      "installed": "Installed Fonts",
+      "notInstalled": "{{name}} (not installed)",
+      "sample": "The quick brown fox jumps over the lazy dog.",
+      "default": "Default",
+      "monospaced": "Monospaced",
+      "other": "Other Fonts"
     }
   },
   "notice": {

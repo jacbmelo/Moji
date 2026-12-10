@@ -136,6 +136,14 @@
     "tabs": {
       "moveToNewWindow": "Mover a una ventana nueva",
       "moveToWindow": "Mover a la ventana"
+    },
+    "fonts": {
+      "installed": "Fuentes instaladas",
+      "notInstalled": "{{name}} (no instalada)",
+      "sample": "El veloz murciélago hindú comía feliz cardillo y kiwi.",
+      "default": "Predeterminada",
+      "monospaced": "Monoespaciadas",
+      "other": "Otras fuentes"
     }
   },
   "notice": {

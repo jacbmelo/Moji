@@ -136,6 +136,14 @@
     "tabs": {
       "moveToNewWindow": "نقل إلى نافذة جديدة",
       "moveToWindow": "نقل إلى نافذة"
+    },
+    "fonts": {
+      "installed": "الخطوط المثبتة",
+      "notInstalled": "{{name}} (غير مثبّت)",
+      "sample": "هذا نص تجريبي يظهر بالخط المختار.",
+      "default": "الافتراضي",
+      "monospaced": "أحادية المسافة",
+      "other": "خطوط أخرى"
     }
   },
   "notice": {

@@ -136,6 +136,14 @@
     "tabs": {
       "moveToNewWindow": "Déplacer vers une nouvelle fenêtre",
       "moveToWindow": "Déplacer vers la fenêtre"
+    },
+    "fonts": {
+      "installed": "Polices installées",
+      "notInstalled": "{{name}} (non installée)",
+      "sample": "Portez ce vieux whisky au juge blond qui fume.",
+      "default": "Par défaut",
+      "monospaced": "À chasse fixe",
+      "other": "Autres polices"
     }
   },
   "notice": {

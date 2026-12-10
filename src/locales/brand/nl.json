@@ -136,6 +136,14 @@
     "tabs": {
       "moveToNewWindow": "Verplaats naar nieuw venster",
       "moveToWindow": "Verplaats naar venster"
+    },
+    "fonts": {
+      "installed": "Geïnstalleerde lettertypen",
+      "notInstalled": "{{name}} (niet geïnstalleerd)",
+      "sample": "Pa's wijze lynx bezag vroom het fikse aquaduct.",
+      "default": "Standaard",
+      "monospaced": "Vaste breedte",
+      "other": "Andere lettertypen"
     }
   },
   "notice": {
