@@ -63,7 +63,17 @@ async function loadMermaid(theme: Theme): Promise<Mermaid> {
       startOnLoad: false,
       securityLevel: 'strict',
       theme: theme === 'dark' ? 'dark' : 'default',
-      flowchart: { htmlLabels: false }
+      // Labels as SVG text: DOMPurify's SVG profile removes `foreignObject`, which would leave
+      // nodes empty. Mermaid 11+ reads this at the root, for every diagram type; the old
+      // `flowchart.htmlLabels` is deprecated and no longer enough.
+      htmlLabels: false,
+      // Mermaid 12's own look (soft shadows, rounder shapes), set explicitly so a future default
+      // does not change diagrams unnoticed.
+      look: 'neo',
+      // Mermaid 12 gives nodes a 120px minimum width, and with SVG labels it pads the box without
+      // centering the text. Boxes fit their label instead, as in Mermaid 10.
+      flowchart: { minNodeWidth: 0 },
+      state: { minNodeWidth: 0 }
     })
     initializedTheme = theme
   }

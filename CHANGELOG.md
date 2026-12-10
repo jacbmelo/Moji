@@ -28,6 +28,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Security
 
 - Updated Electron to 43.9.2, js-yaml to 4.3.3, markdown-it to 14.3.3 and DOMPurify to 3.5.1, with fixes for known vulnerabilities. A document's front matter could pollute JavaScript object prototypes through YAML merge keys, and a crafted document could stall rendering. Build tools were updated too (#15).
+- Updated Mermaid to 12.4 and KaTeX to 0.19, which fixes a prototype-pollution issue in KaTeX, including the copy Mermaid bundles (#16). Diagrams take Mermaid 12's look, with soft shadows and more room around labels.
 
 ## [1.5.2] - 2026-10-19 — based on Moji 1.0.7
 
