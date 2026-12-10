@@ -104,6 +104,9 @@ linux:
     - target: deb
       arch:
         - x64
+    - target: pacman
+      arch:
+        - x64
   category: Office
   mimeTypes:
     - text/markdown
@@ -128,4 +131,23 @@ deb:
     - "Vcs-Browser: https://github.com/jacbmelo/Moji"
     - --deb-field
     - "Vcs-Git: https://github.com/jacbmelo/Moji.git"
+    - "build/metainfo/com.jacbmelo.mojiplus.metainfo.xml=/usr/share/metainfo/com.jacbmelo.mojiplus.metainfo.xml"
+# Arch Linux. ${arch} would give "x64" here, so the file name spells out the Arch name; revisit if another arch is added.
+pacman:
+  artifactName: Moji-Plus-${version}-x86_64.pkg.tar.zst
+  compression: zstd
+  # electron-builder's default pacman depends list names packages no longer in the Arch repos (http-parser,
+  # libappindicator-gtk3), which makes pacman refuse the package. These match the deb defaults, plus alsa-lib (Electron links libasound).
+  depends:
+    - gtk3
+    - libnotify
+    - nss
+    - libxss
+    - libxtst
+    - xdg-utils
+    - at-spi2-core
+    - util-linux-libs
+    - libsecret
+    - alsa-lib
+  fpm:
     - "build/metainfo/com.jacbmelo.mojiplus.metainfo.xml=/usr/share/metainfo/com.jacbmelo.mojiplus.metainfo.xml"
