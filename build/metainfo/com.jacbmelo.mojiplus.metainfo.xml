@@ -55,6 +55,17 @@
   </keywords>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="1.6.0" date="2026-12-10">
+      <description>
+        <p>Based on Moji 1.0.7.</p>
+        <ul>
+          <li>Several windows: drag a tab out to open it in a new window, or onto another window to move it there. Session restore reopens every window.</li>
+          <li>The preview and the source editor can use any font installed on the system.</li>
+          <li>Opening several files at once opens every one of them.</li>
+          <li>Updated Electron, Mermaid, KaTeX, i18next and other dependencies, with fixes for known vulnerabilities.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.5.2" date="2026-10-19">
       <description>
         <p>Based on Moji 1.0.7.</p>
