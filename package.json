@@ -61,13 +61,13 @@
     "@codemirror/view": "^6.34.1",
     "@fontsource/inter": "^5.3.0",
     "@lezer/highlight": "^1.2.3",
-    "dompurify": "^3.2.2",
-    "electron-updater": "^6.8.9",
+    "dompurify": "^3.5.1",
+    "electron-updater": "^6.8.11",
     "highlight.js": "^11.10.0",
     "i18next": "^23.16.8",
-    "js-yaml": "^4.1.0",
+    "js-yaml": "^4.3.3",
     "katex": "^0.17.0",
-    "markdown-it": "^14.1.0",
+    "markdown-it": "^14.3.3",
     "markdown-it-abbr": "^2.0.0",
     "markdown-it-anchor": "^9.2.0",
     "markdown-it-deflist": "^3.0.1",
@@ -92,11 +92,11 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^5.2.0",
-    "electron": "^43.1.0",
-    "electron-builder": "^26.15.6",
+    "electron": "^43.9.2",
+    "electron-builder": "^26.18.1",
     "electron-vite": "^5.0.0",
     "playwright": "^1.62.1",
     "typescript": "^5.7.2",
-    "vite": "^7.3.6"
+    "vite": "^7.3.8"
   }
 }
