@@ -18,6 +18,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - ⌘N/Ctrl+N opens a new window and New Document moves to ⌘T/Ctrl+T, as in browsers.
 - Quitting asks about unsaved changes in each window, starting with the one in front. Closing a window while others stay open asks about its unsaved changes as closing its tabs would.
 
+### Fixed
+
+- Opening several files at once, from the command line or from the file manager, opened only some of them. Every file now opens as a tab (#11).
+
 ## [1.5.2] - 2026-10-19 — based on Moji 1.0.7
 
 ### Added
