@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { BRAND_NAME } from '../../electron/brand'
 import type { PlusMenuItem } from '../../electron/plusMenu'
 import type { ExportFormat, ThemePreference } from '../../electron/shared'
+import { PLUS_WINDOW_LIST_PLACEHOLDER } from '../../electron/plusWindowTypes'
 import { useContextMenuLabels } from './plusContextMenu'
 
 export interface PlusMenuState {
@@ -29,6 +30,10 @@ export interface PlusMenuState {
 
 export interface PlusMenuActions {
   newDocument: () => void
+  newWindow: () => void
+  moveTabToNewWindow: () => void
+  moveTabToWindow: (windowId: number) => void
+  mergeAllWindows: () => void
   selectAll: () => void
   open: () => void
   openRecent: (path: string) => void
@@ -104,7 +109,9 @@ export function usePlusMenu(state: PlusMenuState, actions: PlusMenuActions): voi
   const fileMenu: PlusMenuItem = {
     label: m('file'),
     submenu: [
-      { id: 'newDocument', label: m('new'), accelerator: key('Mod+N'), ...shown },
+      // Mod+N opens a window and Mod+T a document, as in browsers (see FORK.md).
+      { id: 'newWindow', label: m('newWindow'), accelerator: key('Mod+N'), ...shown },
+      { id: 'newDocument', label: m('newDocument'), accelerator: key('Mod+T'), ...shown },
       { id: 'open', label: m('open'), accelerator: key('Mod+O'), ...shown },
       {
         label: m('openRecent'),
@@ -226,6 +233,11 @@ export function usePlusMenu(state: PlusMenuState, actions: PlusMenuActions): voi
       sep,
       { id: 'nextTab', label: m('nextTab'), accelerator: 'Ctrl+Tab', ...shown, enabled: state.documentCount > 1 },
       { id: 'previousTab', label: m('previousTab'), accelerator: 'Ctrl+Shift+Tab', ...shown, enabled: state.documentCount > 1 },
+      sep,
+      { id: 'moveTabToNewWindow', label: m('moveTabToNewWindow'), enabled: state.documentCount > 1 },
+      // Main fills in the other windows.
+      { id: PLUS_WINDOW_LIST_PLACEHOLDER, label: m('moveTabToWindow'), enabled: doc },
+      { id: 'mergeAllWindows', label: m('mergeAllWindows') },
       ...(mac ? [sep, { role: 'front' as const, label: m('bringAllToFront') }] : [])
     ]
   }
@@ -295,6 +307,8 @@ export function usePlusMenu(state: PlusMenuState, actions: PlusMenuActions): voi
           return a.setMode(arg as 'view' | 'edit')
         case 'appearance':
           return a.setAppearance(arg as ThemePreference)
+        case 'moveTabToWindow':
+          return a.moveTabToWindow(Number(arg))
         case 'quit':
           // On the Mac main answers Quit itself; the app menu button routes it here.
           return window.api.requestQuit()

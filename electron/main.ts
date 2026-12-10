@@ -51,26 +51,54 @@ import {
   settingsWebContents,
   SETTINGS_WINDOW_CHANNELS
 } from './plusSettingsWindow'
+import {
+  boundsForTornTab,
+  canHitTestWindows,
+  cascadedBounds,
+  expandWindowList,
+  focusedRecord,
+  listedDraftIds,
+  mainWindowRecords,
+  markFocused,
+  moveSessionEntry,
+  ownerOfPath,
+  recordById,
+  recordForSender,
+  recordsByRecentFocus,
+  registerMainWindow,
+  revealWindow,
+  sanitizeHandoffTarget,
+  sanitizeTabBarRect,
+  sanitizeTransfer,
+  settingsForWindow,
+  unregisterMainWindow,
+  windowSessionsSnapshot,
+  windowUnderPoint,
+  type MainWindowRecord
+} from './plusWindows'
+import { focusedSessionState, savedWindowSessions } from './plusSession'
+import { PLUS_OPEN_ELSEWHERE, PLUS_WINDOW_IPC, type PlusDocumentTransfer, type PlusWindowSession } from './plusWindowTypes'
 
-let mainWindow: BrowserWindow | null = null
-/** Files an open reached main before the renderer's `onOpenDocument` listener was confirmed
- *  mounted (see IPC.rendererReady). Flushed in order once it fires. */
+// Moji Plus: several main windows live in the registry (plusWindows.ts); see FORK.md.
+/** Files an open reached main before any window existed. They go to the first focused window. */
 let pendingOpenPaths: string[] = []
-/** True once the renderer's `onOpenDocument` listener is confirmed mounted (see IPC.rendererReady). */
-let rendererReady = false
+/** Every window approved the quit: `close` and `before-quit` let it through. */
 let forceQuit = false
-let pendingQuit = false
+/** Moji Plus: windows still to ask while quitting, the one being asked first. */
+let quitQueue: MainWindowRecord[] | null = null
 let updateController: UpdateController | null = null
-let persistWindowBoundsTimer: NodeJS.Timeout | null = null
-/** True from `requestClose()` until the renderer answers `confirmClose`, or the window is gone. */
-let closePending = false
 const capabilities = new FileCapabilities()
 const assetCache = new AssetCache(readFile)
 const documentWatcher = new DocumentWatcher((event: DocumentChangedEvent) => {
-  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.documentChanged, event)
+  // Moji Plus: only the window that shows the file hears about it.
+  for (const record of mainWindowRecords()) {
+    if (record.watchedPaths.includes(event.path)) record.win.webContents.send(IPC.documentChanged, event)
+  }
 })
 const openManySessions = new Map<string, AbortController>()
 const pendingOpenManySessions = new Map<string, { filePaths: string[]; sender: Electron.WebContents }>()
+/** Moji Plus: the window that started each running open-many session. */
+const openManyOwners = new Map<string, Electron.WebContents>()
 
 protocol.registerSchemesAsPrivileged([{
   scheme: 'moji-asset',
@@ -385,44 +413,47 @@ async function openLocalPath(fileUrl: unknown): Promise<WriteResult> {
  */
 async function openDocument(filePath: string): Promise<void> {
   const metadata = await statDocument(filePath)
+  if (!metadata) return
   // This funnel is only reached from the OS or a dialog, so it is where the path earns
   // the right to be streamed back when the renderer asks for its bytes.
-  if (metadata) grantDocument(metadata.path)
+  grantDocument(metadata.path)
+  // Moji Plus: a file lives in one window; it goes to the one showing it, else the focused one.
+  const owner = ownerOfPath(metadata.path)
+  const record = owner ?? focusedRecord()
+  if (!record) {
+    pendingOpenPaths.push(filePath)
+    return
+  }
+  if (owner && owner !== focusedRecord()) revealWindow(owner)
   // A window can exist before its renderer has mounted the listener this push relies on
   // (fresh window still loading, or a second-instance file arriving mid-boot). Sending the
   // event then would be dropped on the floor, so it waits for the same signal `flushPendingOpenPaths`
   // reacts to.
-  if (!mainWindow || mainWindow.isDestroyed() || !rendererReady) {
-    if (metadata) pendingOpenPaths.push(filePath)
+  if (!record.rendererReady) {
+    record.pendingOpenPaths.push(filePath)
     return
   }
-  if (metadata) mainWindow.webContents.send(IPC.openDocument, metadata)
+  record.win.webContents.send(IPC.openDocument, metadata)
 }
 
-function flushPendingOpenPaths(): void {
-  rendererReady = true
-  if (pendingOpenPaths.length > 0) {
-    const paths = pendingOpenPaths
-    pendingOpenPaths = []
+function flushPendingOpenPaths(record: MainWindowRecord): void {
+  record.rendererReady = true
+  if (record.pendingOpenPaths.length > 0) {
+    const paths = record.pendingOpenPaths
+    record.pendingOpenPaths = []
     for (const path of paths) void openDocument(path)
   }
 }
 
-function revealMainWindow(): void {
-  if (!mainWindow || mainWindow.isDestroyed()) return
-  if (mainWindow.isMinimized()) mainWindow.restore()
-  mainWindow.show()
-  mainWindow.focus()
-}
-
 function openAssociatedDocument(filePath: string): void {
-  if (!mainWindow || mainWindow.isDestroyed()) {
+  const record = focusedRecord()
+  if (!record) {
     pendingOpenPaths.push(filePath)
-    if (app.isReady()) createWindow()
+    if (app.isReady()) createStartupWindows()
     return
   }
 
-  revealMainWindow()
+  revealWindow(ownerOfPath(filePath) ?? record)
   void openDocument(filePath)
 }
 
@@ -436,32 +467,56 @@ function openAssociatedDocument(filePath: string): void {
  * a crashed renderer (`render-process-gone`), never from a timer racing the user's decision.
  * This is the same path `confirmClose(true)` takes.
  */
-function forceCloseOrQuit(): void {
-  if (!mainWindow) return
-  forceQuit = true
-  if (pendingQuit) {
-    pendingQuit = false
+function forceCloseOrQuit(record: MainWindowRecord): void {
+  if (quitQueue) {
+    quitQueue = null
+    forceQuit = true
     app.quit()
   } else {
-    mainWindow.close()
+    record.allowClose = true
+    record.win.close()
   }
 }
 
-function requestClose(): void {
-  if (closePending) return
-  closePending = true
-  mainWindow?.webContents.send(IPC.requestClose)
+/**
+ * Moji Plus: closing one of several windows closes its tabs (unsaved work is asked about and
+ * discarded drafts go); the last window, like a quit, trusts the recovery drafts.
+ */
+function requestClose(record: MainWindowRecord): void {
+  if (record.closePending) return
+  record.closePending = true
+  const others = mainWindowRecords().some((item) => item !== record)
+  record.win.webContents.send(others && !quitQueue ? PLUS_WINDOW_IPC.requestWindowClose : IPC.requestClose)
 }
 
 /** Quit the whole app, not just the window. On macOS closing the last window keeps the app alive. */
 function requestQuit(): void {
-  if (!mainWindow) {
+  if (quitQueue) return
+  const records = recordsByRecentFocus()
+  if (records.length === 0) {
     forceQuit = true
     app.quit()
     return
   }
-  pendingQuit = true
-  requestClose()
+  // Moji Plus: every window is asked in turn, the focused one first; the session is kept as it is.
+  persistWindowSessions()
+  quitQueue = records
+  askNextWindowToQuit()
+}
+
+function askNextWindowToQuit(): void {
+  if (!quitQueue) return
+  while (quitQueue.length > 0 && quitQueue[0].win.isDestroyed()) quitQueue.shift()
+  const next = quitQueue[0]
+  if (!next) {
+    quitQueue = null
+    forceQuit = true
+    app.quit()
+    return
+  }
+  if (quitQueue.length > 1 || next !== focusedRecord()) revealWindow(next)
+  next.closePending = false
+  requestClose(next)
 }
 
 /**
@@ -504,7 +559,7 @@ function installApplicationMenu(): void {
           { role: 'pasteAndMatchStyle' },
           { role: 'delete' },
           // The renderer scopes Select All to the document instead of the whole window.
-          { label: 'Select All', accelerator: 'Command+A', click: () => mainWindow?.webContents.send(IPC.selectAll) },
+          { label: 'Select All', accelerator: 'Command+A', click: () => focusedRecord()?.win.webContents.send(IPC.selectAll) },
           { type: 'separator' },
           { label: 'Speech', submenu: [{ role: 'startSpeaking' }, { role: 'stopSpeaking' }] }
         ]
@@ -530,7 +585,7 @@ function unavailableUpdateState(): UpdateState {
 
 function initializeUpdater(): void {
   updateController = createUpdateController((state) => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.updateState, state)
+    for (const record of mainWindowRecords()) record.win.webContents.send(IPC.updateState, state)
   })
 
   // Let renderer finish loading before network check; current state remains queryable over IPC.
@@ -539,8 +594,7 @@ function initializeUpdater(): void {
   }, 3000)
 }
 
-function windowOptionsFromSettings(): Pick<Electron.BrowserWindowConstructorOptions, 'height' | 'width' | 'x' | 'y'> {
-  const bounds = getSettings().windowBounds
+function windowOptionsFromSettings(bounds = getSettings().windowBounds): Pick<Electron.BrowserWindowConstructorOptions, 'height' | 'width' | 'x' | 'y'> {
   if (!bounds) return { width: 1000, height: 760 }
   return {
     x: bounds.x,
@@ -553,15 +607,30 @@ function windowOptionsFromSettings(): Pick<Electron.BrowserWindowConstructorOpti
 function persistWindowBounds(win: BrowserWindow): void {
   if (win.isDestroyed() || win.isMinimized() || win.isFullScreen()) return
   // Normal bounds even when maximized, so un-maximizing after a restart returns to the right size.
+  // Moji Plus: these are the last values used, for the next new window; each window's own
+  // bounds go into its session entry.
   updateSettings({ windowBounds: win.getNormalBounds(), windowMaximized: win.isMaximized() })
 }
 
-function schedulePersistWindowBounds(win: BrowserWindow): void {
-  if (persistWindowBoundsTimer) clearTimeout(persistWindowBoundsTimer)
-  persistWindowBoundsTimer = setTimeout(() => {
-    persistWindowBoundsTimer = null
-    persistWindowBounds(win)
+function schedulePersistWindowBounds(record: MainWindowRecord): void {
+  if (record.boundsTimer) clearTimeout(record.boundsTimer)
+  record.boundsTimer = setTimeout(() => {
+    record.boundsTimer = null
+    persistWindowBounds(record.win)
+    persistWindowSessions()
   }, 400)
+}
+
+/**
+ * Moji Plus: writes every window to `windowSessions`, and the focused one to the upstream
+ * `session` so an older version still reopens something. Frozen once every window approved a
+ * quit, so the windows closing one after another do not erase each other.
+ */
+function persistWindowSessions(): void {
+  if (forceQuit) return
+  const windows = windowSessionsSnapshot()
+  if (windows.length === 0) return
+  updateSettings({ windowSessions: windows, session: focusedSessionState(windows) ?? { documents: [], activeIndex: 0 } })
 }
 
 /**
@@ -574,8 +643,8 @@ function schedulePersistWindowBounds(win: BrowserWindow): void {
 function isTrustedSender(event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent, channel = ''): boolean {
   // Moji Plus: the Settings window reaches only the settings channels (plusSettingsWindow.ts).
   const fromSettings = event.sender === settingsWebContents() && SETTINGS_WINDOW_CHANNELS.has(channel)
-  if (!fromSettings && (!mainWindow || mainWindow.isDestroyed())) return false
-  if (!fromSettings && event.sender !== mainWindow?.webContents) return false
+  // Moji Plus: any of the main windows.
+  if (!fromSettings && !recordForSender(event.sender)) return false
   // Top frame only: a nested frame never legitimately drives the app.
   return event.senderFrame === null || event.senderFrame === event.sender.mainFrame
 }
@@ -602,33 +671,75 @@ function onFromRenderer(
   })
 }
 
-function createWindow(): void {
-  // `forceQuit` is what lets an approved close through the guard. On Windows and Linux the
-  // process ends with the window, so it never outlives its purpose. On macOS the app stays
-  // alive, so a window opened afterwards would inherit the raised flag and close without
-  // ever asking about unsaved changes. Every new window starts with the guard armed.
-  forceQuit = false
-  pendingQuit = false
-  rendererReady = false
-  closePending = false
+interface MainWindowOptions {
+  session: PlusWindowSession
+  adoptOrphanDrafts: boolean
+  bounds?: Partial<Electron.Rectangle>
+  maximized?: boolean
+  /** Take the focus when shown; restored background windows open behind the focused one. */
+  focus: boolean
+}
 
-  // Paths in persisted recent history and the last session came from earlier user-authorized
-  // opens. Restore them before the renderer can request their bytes.
-  const { recentFiles, session } = getSettings()
-  for (const filePath of recentFiles) {
+/** Moji Plus: an empty window in the layout last used. */
+function emptyWindowSession(): PlusWindowSession {
+  const { viewMode, outlineVisible } = getSettings()
+  return { documents: [], activeIndex: 0, viewMode, outlineVisible }
+}
+
+/**
+ * Paths in persisted recent history and the last session came from earlier user-authorized
+ * opens. Restore them before a renderer can request their bytes.
+ */
+function grantPersistedPaths(): void {
+  const settings = getSettings()
+  for (const filePath of settings.recentFiles) {
     if (isMarkdown(filePath)) grantDocument(filePath)
   }
-  for (const entry of session?.documents ?? []) {
-    if (isMarkdown(entry.path)) grantDocument(entry.path)
+  for (const window of savedWindowSessions(settings)) {
+    for (const entry of window.documents) {
+      if (isMarkdown(entry.path)) grantDocument(entry.path)
+    }
   }
+}
 
+/**
+ * Moji Plus: opens the windows of the last session, each with its tabs, bounds and layout. A
+ * window with nothing to bring back (files only, with reopening off) is skipped; with none left,
+ * one empty window opens, as before.
+ */
+function createStartupWindows(): void {
+  grantPersistedPaths()
   // `themeSource` drives `prefers-color-scheme` in the renderer and native controls, so the
   // first paint already uses the persisted appearance.
-  nativeTheme.themeSource = getSettings().appearance
+  const settings = getSettings()
+  nativeTheme.themeSource = settings.appearance
+  const restorable = savedWindowSessions(settings).filter((window) =>
+    window.documents.some((entry) => entry.draftId !== undefined || (settings.reopenFiles && entry.path !== undefined))
+  )
+  const windows: PlusWindowSession[] = restorable.length > 0
+    ? restorable
+    : [{ ...emptyWindowSession(), bounds: settings.windowBounds, maximized: settings.windowMaximized === true }]
+  const focusedIndex = Math.max(0, windows.findIndex((window) => window.focused))
+  windows.forEach((window, index) => {
+    const record = createMainWindow({
+      session: window,
+      adoptOrphanDrafts: index === 0,
+      bounds: window.bounds,
+      maximized: window.maximized,
+      focus: index === focusedIndex
+    })
+    if (index === focusedIndex) {
+      markFocused(record)
+      record.pendingOpenPaths.push(...pendingOpenPaths)
+      pendingOpenPaths = []
+    }
+  })
+}
 
+function createMainWindow(options: MainWindowOptions): MainWindowRecord {
   const iconPath = app.isPackaged ? join(process.resourcesPath, 'icon.png') : join(app.getAppPath(), 'build', 'plus', 'icon.png')
-  mainWindow = new BrowserWindow({
-    ...windowOptionsFromSettings(),
+  const win = new BrowserWindow({
+    ...windowOptionsFromSettings(options.bounds as Settings['windowBounds']),
     minWidth: 640,
     minHeight: 480,
     show: false,
@@ -651,100 +762,105 @@ function createWindow(): void {
       webSecurity: true
     }
   })
+  const record = registerMainWindow(win, options.session, options.adoptOrphanDrafts)
+  const isFirstWindow = record.order === 0
 
-  installEditContextMenu(mainWindow)
+  installEditContextMenu(win)
 
-  mainWindow.once('ready-to-show', () => {
-    mainWindow?.setMenuBarVisibility(false)
-    if (getSettings().windowMaximized) mainWindow?.maximize()
-    revealMainWindow()
+  win.once('ready-to-show', () => {
+    win.setMenuBarVisibility(false)
+    if (options.maximized) win.maximize()
+    if (options.focus) revealWindow(record)
+    else win.showInactive()
     // Any file still pending is delivered once the renderer confirms its listener is mounted
     // (`IPC.rendererReady`), not here: first paint does not guarantee `onOpenDocument` is wired up yet.
-    if (benchmarkRequested()) {
-      void recordBenchmark(mainWindow as BrowserWindow, openDocument)
+    if (isFirstWindow && benchmarkRequested()) {
+      void recordBenchmark(win, openDocument)
         .then(() => app.quit())
         .catch((error: Error) => { console.error('Benchmark failed:', error); app.exit(1) })
     }
   })
 
   const sendFullscreen = (): void => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.fullscreenChanged, mainWindow.isFullScreen())
+    if (!win.isDestroyed()) win.webContents.send(IPC.fullscreenChanged, win.isFullScreen())
   }
-  mainWindow.on('enter-full-screen', sendFullscreen)
-  mainWindow.on('leave-full-screen', sendFullscreen)
-  mainWindow.on('enter-html-full-screen', sendFullscreen)
-  mainWindow.on('leave-html-full-screen', sendFullscreen)
+  win.on('enter-full-screen', sendFullscreen)
+  win.on('leave-full-screen', sendFullscreen)
+  win.on('enter-html-full-screen', sendFullscreen)
+  win.on('leave-html-full-screen', sendFullscreen)
 
   // Open external links in the OS browser, never in-app.
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+  win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('http:') || url.startsWith('https:')) void shell.openExternal(url)
     return { action: 'deny' }
   })
 
-  mainWindow.webContents.on('will-navigate', (event, url) => {
+  win.webContents.on('will-navigate', (event, url) => {
     event.preventDefault()
     if (url.startsWith('http:') || url.startsWith('https:')) void shell.openExternal(url)
     else if (url.startsWith('file:')) void openLocalPath(url)
   })
 
   // Close guard: ask the renderer before closing when there are unsaved edits.
-  mainWindow.on('close', (e) => {
-    persistWindowBounds(mainWindow as BrowserWindow)
-    if (forceQuit) return
+  win.on('close', (e) => {
+    persistWindowBounds(win)
+    if (forceQuit || record.allowClose) {
+      // Moji Plus: the last window stays in the session, so reopening a window (macOS) or the
+      // next launch brings it back. Written now, while the window can still be measured.
+      if (mainWindowRecords().every((item) => item === record)) persistWindowSessions()
+      return
+    }
     e.preventDefault()
-    requestClose()
+    requestClose(record)
   })
 
   // `fs.watch` can miss changes (network shares, sleep); coming back to the app re-checks.
-  mainWindow.on('focus', () => {
+  win.on('focus', () => {
+    markFocused(record)
+    applyWindowMenu(record)
     void documentWatcher.checkAll()
   })
 
-  mainWindow.on('resize', () => {
-    if (mainWindow) schedulePersistWindowBounds(mainWindow)
-  })
+  win.on('resize', () => schedulePersistWindowBounds(record))
+  win.on('move', () => schedulePersistWindowBounds(record))
+  win.on('maximize', () => schedulePersistWindowBounds(record))
+  win.on('unmaximize', () => schedulePersistWindowBounds(record))
 
-  mainWindow.on('move', () => {
-    if (mainWindow) schedulePersistWindowBounds(mainWindow)
-  })
-
-  mainWindow.on('maximize', () => {
-    if (mainWindow) schedulePersistWindowBounds(mainWindow)
-  })
-
-  mainWindow.on('unmaximize', () => {
-    if (mainWindow) schedulePersistWindowBounds(mainWindow)
-  })
-
-  mainWindow.on('closed', () => {
-    closeSettingsWindow()
-    if (persistWindowBoundsTimer) {
-      clearTimeout(persistWindowBoundsTimer)
-      persistWindowBoundsTimer = null
+  win.on('closed', () => {
+    unregisterMainWindow(record)
+    const last = mainWindowRecords().length === 0
+    // Moji Plus: closing one of several windows takes it out of the session (see 'close').
+    if (!last) persistWindowSessions()
+    else closeSettingsWindow()
+    for (const [sessionId, pending] of pendingOpenManySessions) {
+      if (pending.sender.isDestroyed() || pending.sender === win.webContents) pendingOpenManySessions.delete(sessionId)
     }
-    closePending = false
-    pendingOpenManySessions.clear()
-    documentWatcher.close()
-    mainWindow = null
+    failHandoffsWith(record)
+    if (quitQueue?.[0] === record) {
+      quitQueue.shift()
+      askNextWindowToQuit()
+    }
+    if (last) documentWatcher.close()
+    else watchOpenDocuments()
   })
 
   // Chromium's own hang detector: fires only when the renderer's main thread stops responding
   // to input, never while it is merely awaiting the user's answer in a dialog. A renderer stuck
   // like this can never answer `requestClose`, so a close or quit already in flight is forced
   // through instead of leaving the app stuck open.
-  mainWindow.webContents.on('unresponsive', () => {
-    if (closePending || pendingQuit) forceCloseOrQuit()
+  win.webContents.on('unresponsive', () => {
+    if (record.closePending) forceCloseOrQuit(record)
   })
 
   // A crashed renderer mid-close can never answer `requestClose` either, so finish the close
   // it was already asked to make. Outside of a close/quit in flight, a crash is not this guard's
   // job to paper over: reload instead of silently discarding the window and any other open tabs.
-  mainWindow.webContents.on('render-process-gone', (_event, details) => {
-    if (closePending || pendingQuit) {
-      forceCloseOrQuit()
+  win.webContents.on('render-process-gone', (_event, details) => {
+    if (record.closePending) {
+      forceCloseOrQuit(record)
       return
     }
-    if (!mainWindow || mainWindow.isDestroyed()) return
+    if (win.isDestroyed()) return
 
     // A renderer that never launches or failed signature verification will only crash again
     // after a reload, so this is the one place a reload loop is worse than stopping.
@@ -760,9 +876,11 @@ function createWindow(): void {
     // A transient crash (OOM, GPU, ...) reloads the window. Recovery drafts are restored from
     // disk, but edits to on-disk documents that only existed in the renderer's memory are gone —
     // the user should be told rather than finding an empty, silently-reset workspace.
-    rendererReady = false
-    mainWindow.reload()
-    void dialog.showMessageBox(mainWindow, {
+    // Moji Plus: the reloaded window gets back its own tabs (its session entry), not every window's.
+    record.rendererReady = false
+    record.adoptReady = false
+    win.reload()
+    void dialog.showMessageBox(win, {
       type: 'warning',
       message: `${BRAND_NAME} recovered after a crash.`,
       detail: getSettings().autoSave
@@ -771,12 +889,16 @@ function createWindow(): void {
     })
   })
 
+  // Moji Plus: the window's id and whether tabs can be dropped on other windows, readable by the
+  // renderer synchronously from its URL (see plusWindowTypes.ts).
+  const search = `w=${record.id}&hit=${canHitTestWindows() ? 1 : 0}`
   if (process.env['ELECTRON_RENDERER_URL']) {
-    void mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
-    mainWindow.webContents.openDevTools()
+    void win.loadURL(`${process.env['ELECTRON_RENDERER_URL']}?${search}`)
+    if (isFirstWindow) win.webContents.openDevTools()
   } else {
-    void mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+    void win.loadFile(join(__dirname, '../renderer/index.html'), { search })
   }
+  return record
 }
 
 // Moji Plus: shared by the Settings window (plusSettingsWindow.ts).
@@ -878,20 +1000,36 @@ async function restoreDraft(draft: AutoSaveDraft): Promise<RestoredDraft> {
 }
 
 function registerIpc(): void {
-  handleFromRenderer(IPC.getSettings, (): Settings => getSettings())
+  // Moji Plus: a main window sees its own tabs and layout; the Settings window the global ones.
+  handleFromRenderer(IPC.getSettings, (event): Settings => {
+    const record = recordForSender(event.sender)
+    if (record) return settingsForWindow(getSettings(), record)
+    const { windowSessions: _omit, ...settings } = getSettings()
+    return settings
+  })
   handleFromRenderer(IPC.getAccentColor, (): string | null => systemAccentColor())
-  onFromRenderer(IPC.setWindowDocument, (_e, value: unknown) => {
+  onFromRenderer(IPC.setWindowDocument, (event, value: unknown) => {
     const doc = sanitizeWindowDocument(value)
-    if (doc && mainWindow && !mainWindow.isDestroyed()) applyWindowDocument(mainWindow, doc, (path) => capabilities.allows(path))
+    const record = recordForSender(event.sender)
+    if (doc && record) applyWindowDocument(record.win, doc, (path) => capabilities.allows(path))
   })
-  onFromRenderer(IPC.setMenu, (_e, value: unknown) => applyPlusMenu(value, mainWindow, IPC.menuCommand, { quit: requestQuit }))
+  onFromRenderer(IPC.setMenu, (event, value: unknown) => {
+    const record = recordForSender(event.sender)
+    if (!record) return
+    record.menu = value
+    if (record === focusedRecord()) applyWindowMenu(record)
+  })
   onFromRenderer(IPC.setContextMenuLabels, (_e, value: unknown) => setContextMenuLabels(value))
-  handleFromRenderer(IPC.showMessageBox, async (_e, value: unknown): Promise<number> => {
+  handleFromRenderer(IPC.showMessageBox, async (event, value: unknown): Promise<number> => {
     const box = sanitizeMessageBox(value)
-    if (!box || !mainWindow || mainWindow.isDestroyed()) return box?.cancelId ?? 0
-    return (await dialog.showMessageBox(mainWindow, { ...box, noLink: true })).response
+    const record = recordForSender(event.sender)
+    if (!box || !record) return box?.cancelId ?? 0
+    return (await dialog.showMessageBox(record.win, { ...box, noLink: true })).response
   })
-  handleFromRenderer(IPC.showContextMenu, (_e, value: unknown, position: unknown) => (mainWindow ? popupRendererMenu(value, mainWindow, position) : null))
+  handleFromRenderer(IPC.showContextMenu, (event, value: unknown, position: unknown) => {
+    const record = recordForSender(event.sender)
+    return record ? popupRendererMenu(expandWindowList(value, record), record.win, position) : null
+  })
 
   for (const channel of [IPC.getSettings, IPC.setSettings, IPC.getAccentColor]) {
     SETTINGS_WINDOW_CHANNELS.add(channel)
@@ -908,14 +1046,41 @@ function registerIpc(): void {
         .filter((entry) => entry.path !== undefined || entry.draftId !== undefined)
       patch.session = { documents, activeIndex: Math.min(patch.session.activeIndex, Math.max(0, documents.length - 1)) }
     }
-    const next = updateSettings(patch)
+    // Moji Plus: a window's tabs and layout are its own; the global keys keep the last values used.
+    const record = recordForSender(_e.sender)
+    const layoutOnly = Object.keys(patch).every((key) => key === 'session' || key === 'viewMode' || key === 'outlineVisible')
+    if (record) {
+      if (patch.session) record.session = { ...record.session, ...patch.session }
+      if (patch.viewMode) record.session = { ...record.session, viewMode: patch.viewMode }
+      if (patch.outlineVisible !== undefined) record.session = { ...record.session, outlineVisible: patch.outlineVisible }
+      delete patch.session
+    }
+    // A tab change alone touches only the window sessions, written once below.
+    const next = Object.keys(patch).length > 0 ? updateSettings(patch) : getSettings()
+    if (record) persistWindowSessions()
     if (nativeTheme.themeSource !== next.appearance) nativeTheme.themeSource = next.appearance
-    sendToOtherWindows(_e.sender, IPC.settingsChanged, next)
-    return next
+    if (!record || !layoutOnly) {
+      for (const other of mainWindowRecords()) {
+        if (other !== record) other.win.webContents.send(IPC.settingsChanged, settingsForWindow(next, other))
+      }
+      const settingsWindow = settingsWebContents()
+      if (settingsWindow && settingsWindow !== _e.sender) settingsWindow.send(IPC.settingsChanged, next)
+    }
+    return record ? settingsForWindow(next, record) : next
   })
 
-  handleFromRenderer(IPC.getDrafts, async (): Promise<RestoredDraft[]> => {
-    const drafts = await getDrafts()
+  handleFromRenderer(IPC.getDrafts, async (event): Promise<RestoredDraft[]> => {
+    // Moji Plus: a window restores the drafts its own tabs list; the first window also takes the
+    // drafts no window lists, so none is lost and none comes back twice.
+    const record = recordForSender(event.sender)
+    let drafts = await getDrafts()
+    if (record) {
+      const own = new Set(record.session.documents.flatMap((entry) => (entry.draftId ? [entry.draftId] : [])))
+      const listed = listedDraftIds()
+      const orphans = record.adoptOrphanDrafts
+      record.adoptOrphanDrafts = false
+      drafts = drafts.filter((draft) => own.has(draft.id) || (orphans && !listed.has(draft.id)))
+    }
     return Promise.all(drafts.map(restoreDraft))
   })
 
@@ -969,8 +1134,9 @@ function registerIpc(): void {
       filters: plusOpenDialogFilters(),
       defaultPath: lastDialogDirectory()
     }
-    const { canceled, filePaths } = mainWindow
-      ? await dialog.showOpenDialog(mainWindow, options)
+    const parent = recordForSender(event.sender)?.win
+    const { canceled, filePaths } = parent
+      ? await dialog.showOpenDialog(parent, options)
       : await dialog.showOpenDialog(options)
     if (canceled || filePaths.length === 0) return { ok: false, canceled: true }
     rememberDialogDirectory(filePaths[0])
@@ -986,11 +1152,16 @@ function registerIpc(): void {
     const pending = pendingOpenManySessions.get(sessionId)
     if (!pending || pending.sender !== event.sender) return
     pendingOpenManySessions.delete(sessionId)
-    void runOpenManySession(sessionId, pending.filePaths, event.sender)
+    openManyOwners.set(sessionId, event.sender)
+    void runOpenManySession(sessionId, pending.filePaths, event.sender).finally(() => openManyOwners.delete(sessionId))
   })
 
-  handleFromRenderer(IPC.cancelOpenMany, (_e, sessionId: unknown): void => {
+  handleFromRenderer(IPC.cancelOpenMany, (event, sessionId: unknown): void => {
     if (typeof sessionId !== 'string') return
+    // Moji Plus: a window cancels only its own opens.
+    const pending = pendingOpenManySessions.get(sessionId)
+    if (pending && pending.sender !== event.sender) return
+    if (!pending && openManyOwners.get(sessionId) !== event.sender) return
     pendingOpenManySessions.delete(sessionId)
     openManySessions.get(sessionId)?.abort()
   })
@@ -1005,17 +1176,32 @@ function registerIpc(): void {
   onFromRenderer(IPC.readPathStream, (event, filePath: unknown): void => {
     const [port] = event.ports
     if (!port) return
+    // Moji Plus: a file open in another window is shown there instead of opening a second time.
+    const owner = typeof filePath === 'string' ? ownerOfPath(filePath) : undefined
+    if (owner && owner.win.webContents !== event.sender && capabilities.allows(filePath)) {
+      revealWindow(owner)
+      void openDocument(filePath as string)
+      port.postMessage({ type: 'error', error: PLUS_OPEN_ELSEWHERE } satisfies DocumentStreamMessage)
+      port.close()
+      return
+    }
     void streamDocumentToPort(filePath, port)
   })
 
-  onFromRenderer(IPC.rendererReady, (): void => flushPendingOpenPaths())
+  onFromRenderer(IPC.rendererReady, (event): void => {
+    const record = recordForSender(event.sender)
+    if (record) flushPendingOpenPaths(record)
+  })
 
   onFromRenderer(IPC.requestQuit, (): void => requestQuit())
 
-  onFromRenderer(IPC.watchDocuments, (_e, paths: unknown): void => {
-    if (!Array.isArray(paths)) return
+  onFromRenderer(IPC.watchDocuments, (event, paths: unknown): void => {
+    const record = recordForSender(event.sender)
+    if (!record || !Array.isArray(paths)) return
     // Only documents the user opened or saved; packaged guides are never granted, so never watched.
-    documentWatcher.watch(paths.filter((path): path is string => typeof path === 'string' && capabilities.allows(path)))
+    // Moji Plus: each window reports its own documents; the watcher watches them all.
+    record.watchedPaths = paths.filter((path): path is string => typeof path === 'string' && capabilities.allows(path))
+    watchOpenDocuments()
   })
 
   handleFromRenderer(IPC.openLocalPath, (_e, fileUrl: unknown): Promise<WriteResult> => openLocalPath(fileUrl))
@@ -1051,8 +1237,9 @@ function registerIpc(): void {
       defaultPath: dialogDefaultPath(fileName),
       filters: plusSaveDialogFilters(fileName)
     }
-    const { canceled, filePath } = mainWindow
-      ? await dialog.showSaveDialog(mainWindow, options)
+    const parent = recordForSender(_e.sender)?.win
+    const { canceled, filePath } = parent
+      ? await dialog.showSaveDialog(parent, options)
       : await dialog.showSaveDialog(options)
     if (canceled || !filePath) return { ok: false, canceled: true }
     rememberDialogDirectory(filePath)
@@ -1066,12 +1253,18 @@ function registerIpc(): void {
     }
   })
 
-  handleFromRenderer(IPC.export, (event, request: unknown): Promise<WriteResult> =>
-    exportDocument(request, (progress) => {
+  handleFromRenderer(IPC.export, (event, request: unknown): Promise<WriteResult> => {
+    // Moji Plus: one export at a time across the app; only the window that started it cancels it.
+    exportOwner = event.sender
+    return exportDocument(request, (progress) => {
       if (!event.sender.isDestroyed()) event.sender.send(IPC.exportProgress, progress)
-    }, BrowserWindow.fromWebContents(event.sender) ?? undefined)
-  )
-  handleFromRenderer(IPC.cancelExport, (): void => cancelExport())
+    }, BrowserWindow.fromWebContents(event.sender) ?? undefined).finally(() => {
+      if (exportOwner === event.sender) exportOwner = null
+    })
+  })
+  handleFromRenderer(IPC.cancelExport, (event): void => {
+    if (exportOwner === event.sender) cancelExport()
+  })
   handleFromRenderer(IPC.exportDiagramPng, (event, request: unknown): Promise<WriteResult> =>
     exportDiagramPng(request, BrowserWindow.fromWebContents(event.sender) ?? undefined)
   )
@@ -1085,20 +1278,243 @@ function registerIpc(): void {
     (): Promise<UpdateState> => updateController?.check() ?? Promise.resolve(unavailableUpdateState())
   )
 
-  handleFromRenderer(IPC.confirmClose, (_e, shouldClose: unknown): void => {
+  handleFromRenderer(IPC.confirmClose, (event, shouldClose: unknown): void => {
+    const record = recordForSender(event.sender)
+    if (!record) return
     // The renderer answered, so the force-close guard no longer needs to fire.
-    closePending = false
-    if (shouldClose === true && mainWindow) {
-      forceQuit = true
-      if (pendingQuit) {
-        pendingQuit = false
-        app.quit()
+    record.closePending = false
+    // Moji Plus: during a quit, each window that agrees hands over to the next one.
+    if (quitQueue?.[0] === record) {
+      if (shouldClose === true) {
+        quitQueue.shift()
+        askNextWindowToQuit()
       } else {
-        mainWindow.close()
+        quitQueue = null
       }
-    } else if (shouldClose === false) {
-      pendingQuit = false
+      return
     }
+    if (shouldClose === true) {
+      record.allowClose = true
+      record.win.close()
+    }
+  })
+
+  registerPlusWindowIpc()
+}
+
+// --- Moji Plus: several windows (see FORK.md) --------------------------------
+
+/** The menu bar shows the focused window's menu; its clicks go back to that window. */
+function applyWindowMenu(record: MainWindowRecord): void {
+  if (record.menu === null) return
+  applyPlusMenu(expandWindowList(record.menu, record), record.win, IPC.menuCommand, {
+    quit: requestQuit,
+    newWindow: () => openNewWindow()
+  })
+}
+
+/** The watcher follows the documents of every window. */
+function watchOpenDocuments(): void {
+  documentWatcher.watch([...new Set(mainWindowRecords().flatMap((record) => record.watchedPaths))])
+}
+
+let exportOwner: Electron.WebContents | null = null
+
+function openNewWindow(bounds?: Partial<Electron.Rectangle>): MainWindowRecord {
+  const focused = focusedRecord()
+  return createMainWindow({
+    session: emptyWindowSession(),
+    adoptOrphanDrafts: false,
+    bounds: bounds ?? cascadedBounds(focused?.win, getSettings().windowBounds),
+    focus: true
+  })
+}
+
+interface PendingHandoff {
+  source: MainWindowRecord
+  target: MainWindowRecord
+  transfer: PlusDocumentTransfer
+  delivered: boolean
+  timer: NodeJS.Timeout
+  resolve: (ok: boolean) => void
+}
+
+/** Windows being prepared for a handoff, resolved once they can receive documents. */
+const adoptReadyWaiters = new Map<MainWindowRecord, (id: number | null) => void>()
+
+/** Handoffs waiting for the target window to show the document. */
+const pendingHandoffs = new Map<string, PendingHandoff>()
+/** Long enough for a new window to load; a target that never answers leaves the tab where it was. */
+const HANDOFF_TIMEOUT_MS = 30_000
+
+function settleHandoff(id: string, ok: boolean): void {
+  const pending = pendingHandoffs.get(id)
+  if (!pending) return
+  pendingHandoffs.delete(id)
+  clearTimeout(pending.timer)
+  if (ok && !pending.source.win.isDestroyed()) {
+    moveSessionEntry(pending.source, pending.target, pending.transfer)
+    persistWindowSessions()
+  }
+  pending.resolve(ok)
+}
+
+function deliverHandoffs(target: MainWindowRecord): void {
+  if (!target.adoptReady) return
+  for (const [id, pending] of pendingHandoffs) {
+    if (pending.target !== target || pending.delivered) continue
+    pending.delivered = true
+    target.win.webContents.send(PLUS_WINDOW_IPC.adopt, id, pending.transfer)
+  }
+}
+
+function failHandoffsWith(record: MainWindowRecord): void {
+  for (const [id, pending] of pendingHandoffs) {
+    if (pending.target === record || pending.source === record) settleHandoff(id, false)
+  }
+}
+
+/** Merge All Windows: one window at a time, so the tabs keep their order window by window. */
+let mergeQueue: { target: MainWindowRecord; windows: MainWindowRecord[]; timer: NodeJS.Timeout | null } | null = null
+
+function mergeNextWindow(): void {
+  if (!mergeQueue) return
+  if (mergeQueue.timer) clearTimeout(mergeQueue.timer)
+  const { target } = mergeQueue
+  const next = mergeQueue.windows.find((record) => !record.win.isDestroyed())
+  if (!next || target.win.isDestroyed()) {
+    mergeQueue = null
+    return
+  }
+  mergeQueue.windows = mergeQueue.windows.filter((record) => record !== next)
+  next.win.once('closed', () => mergeNextWindow())
+  // A window that keeps a tab (a handoff failed) must not stall the rest.
+  mergeQueue.timer = setTimeout(() => mergeNextWindow(), HANDOFF_TIMEOUT_MS)
+  next.win.webContents.send(PLUS_WINDOW_IPC.sendAllTabsTo, target.id)
+}
+
+/** Per dragging window: the window that currently shows the drop marker. */
+const dropHints = new Map<number, MainWindowRecord>()
+
+function setDropHint(source: MainWindowRecord, hit: { record: MainWindowRecord; x: number } | null): void {
+  const previous = dropHints.get(source.id)
+  if (previous && previous !== hit?.record && !previous.win.isDestroyed()) {
+    previous.win.webContents.send(PLUS_WINDOW_IPC.dropHint, { active: false })
+  }
+  if (hit) {
+    dropHints.set(source.id, hit.record)
+    hit.record.win.webContents.send(PLUS_WINDOW_IPC.dropHint, { active: true, x: hit.x })
+  } else {
+    dropHints.delete(source.id)
+  }
+}
+
+function registerPlusWindowIpc(): void {
+  onFromRenderer(PLUS_WINDOW_IPC.newWindow, (): void => {
+    openNewWindow()
+  })
+
+  handleFromRenderer(PLUS_WINDOW_IPC.handoff, (event, value: unknown, targetValue: unknown): Promise<{ ok: boolean }> => {
+    const source = recordForSender(event.sender)
+    const transfer = sanitizeTransfer(value)
+    const target = sanitizeHandoffTarget(targetValue)
+    if (!source || !transfer || !target) return Promise.resolve({ ok: false })
+    // Only a file the user opened travels with its path; a bundled guide is read-only text.
+    if (transfer.path !== null && !transfer.readOnly && !capabilities.allows(transfer.path)) return Promise.resolve({ ok: false })
+    const record = target.kind === 'window'
+      ? recordById(target.id)
+      : openNewWindow(target.screenX !== undefined && target.screenY !== undefined
+        ? boundsForTornTab(source.win, target.screenX, target.screenY)
+        : undefined)
+    if (!record || record === source) return Promise.resolve({ ok: false })
+    return new Promise((resolve) => {
+      const id = randomUUID()
+      pendingHandoffs.set(id, {
+        source,
+        target: record,
+        transfer,
+        delivered: false,
+        timer: setTimeout(() => settleHandoff(id, false), HANDOFF_TIMEOUT_MS),
+        resolve: (ok) => resolve({ ok })
+      })
+      deliverHandoffs(record)
+    })
+  })
+
+  handleFromRenderer(PLUS_WINDOW_IPC.prepareWindow, (event, targetValue: unknown): Promise<number | null> => {
+    const source = recordForSender(event.sender)
+    const target = sanitizeHandoffTarget(targetValue)
+    if (!source || !target) return Promise.resolve(null)
+    const record = target.kind === 'window'
+      ? recordById(target.id)
+      : openNewWindow(target.screenX !== undefined && target.screenY !== undefined
+        ? boundsForTornTab(source.win, target.screenX, target.screenY)
+        : undefined)
+    if (!record || record === source) return Promise.resolve(null)
+    if (record.adoptReady) return Promise.resolve(record.id)
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => finish(null), HANDOFF_TIMEOUT_MS)
+      const finish = (id: number | null): void => {
+        clearTimeout(timer)
+        adoptReadyWaiters.delete(record)
+        resolve(id)
+      }
+      adoptReadyWaiters.set(record, finish)
+      record.win.once('closed', () => finish(null))
+    })
+  })
+
+  onFromRenderer(PLUS_WINDOW_IPC.adoptReady, (event): void => {
+    const record = recordForSender(event.sender)
+    if (!record) return
+    record.adoptReady = true
+    adoptReadyWaiters.get(record)?.(record.id)
+    deliverHandoffs(record)
+  })
+
+  onFromRenderer(PLUS_WINDOW_IPC.adoptDone, (event, id: unknown, ok: unknown): void => {
+    if (typeof id !== 'string') return
+    const pending = pendingHandoffs.get(id)
+    if (!pending || pending.target.win.webContents !== event.sender) return
+    if (ok === true) revealWindow(pending.target)
+    settleHandoff(id, ok === true)
+  })
+
+  onFromRenderer(PLUS_WINDOW_IPC.closeEmptyWindow, (event): void => {
+    const record = recordForSender(event.sender)
+    if (!record || mainWindowRecords().length < 2) return
+    record.allowClose = true
+    record.win.close()
+  })
+
+  onFromRenderer(PLUS_WINDOW_IPC.tabBarRect, (event, value: unknown): void => {
+    const record = recordForSender(event.sender)
+    if (record) record.tabBar = sanitizeTabBarRect(value)
+  })
+
+  onFromRenderer(PLUS_WINDOW_IPC.tabDragMove, (event, screenX: unknown, screenY: unknown): void => {
+    const source = recordForSender(event.sender)
+    if (!source || typeof screenX !== 'number' || typeof screenY !== 'number') return
+    setDropHint(source, windowUnderPoint(screenX, screenY, source))
+  })
+
+  handleFromRenderer(PLUS_WINDOW_IPC.tabDragEnd, (event, value: unknown) => {
+    const source = recordForSender(event.sender)
+    if (!source || !value || typeof value !== 'object') return null
+    const { screenX, screenY, outside, cancel } = value as Record<string, unknown>
+    setDropHint(source, null)
+    if (cancel === true || typeof screenX !== 'number' || typeof screenY !== 'number') return null
+    const hit = windowUnderPoint(screenX, screenY, source)
+    if (hit) return { kind: 'window', id: hit.record.id }
+    if (outside !== true) return null
+    return canHitTestWindows() ? { kind: 'new', screenX, screenY } : { kind: 'new' }
+  })
+
+  onFromRenderer(PLUS_WINDOW_IPC.mergeAllWindows, (event): void => {
+    const target = recordForSender(event.sender)
+    if (!target || mergeQueue) return
+    mergeQueue = { target, windows: mainWindowRecords().filter((record) => record !== target), timer: null }
+    mergeNextWindow()
   })
 }
 
@@ -1110,9 +1526,13 @@ if (!gotLock) {
 } else {
   app.on('second-instance', (_e, argv) => {
     const files = filesFromArgv(argv)
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore()
-      mainWindow.focus()
+    const record = focusedRecord()
+    if (record) revealWindow(record)
+    // Moji Plus: on macOS the app may have no window left; the files open in restored ones.
+    else if (app.isReady()) {
+      pendingOpenPaths.push(...files)
+      createStartupWindows()
+      return
     }
     for (const file of files) void openDocument(file)
   })
@@ -1125,7 +1545,7 @@ if (!gotLock) {
 
   // Dock "Quit" and Cmd+Q must pass through the unsaved-changes guard like any other exit.
   app.on('before-quit', (e) => {
-    if (forceQuit || !mainWindow) return
+    if (forceQuit || mainWindowRecords().length === 0) return
     e.preventDefault()
     requestQuit()
   })
@@ -1136,17 +1556,20 @@ if (!gotLock) {
     registerIpc()
     installApplicationMenu()
     if (process.platform === 'darwin') configureAboutPanel()
-    createWindow()
+    createStartupWindows()
     initializeUpdater()
 
     nativeTheme.on('updated', () => {
-      mainWindow?.setBackgroundColor(windowBackgroundColor())
-      if (process.platform !== 'darwin') mainWindow?.setTitleBarOverlay(titleBarOverlay())
+      for (const { win } of mainWindowRecords()) {
+        win.setBackgroundColor(windowBackgroundColor())
+        if (process.platform !== 'darwin') win.setTitleBarOverlay(titleBarOverlay())
+      }
     })
     watchSystemAccentColor((color) => sendToOtherWindows(null, IPC.accentColorChanged, color))
 
+    // Moji Plus: the Settings and export windows do not count; only main windows do.
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+      if (mainWindowRecords().length === 0) createStartupWindows()
     })
   })
 

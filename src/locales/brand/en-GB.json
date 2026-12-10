@@ -41,7 +41,10 @@
   "settingsDialog": {
     "autoSave": "Keep new documents and unsaved changes between sessions",
     "reopenFiles": "Reopen open files on startup",
-    "alwaysShowTabs": "Always show the tab bar"
+    "alwaysShowTabs": "Always show the tab bar",
+    "shortcutActions": {
+      "newWindow": "New window"
+    }
   },
   "plus": {
     "edited": "Edited",
@@ -110,7 +113,12 @@
       "guide": "Markdown Guide",
       "repository": "{{name}} on GitHub",
       "exit": "Exit",
-      "appMenu": "Menu"
+      "appMenu": "Menu",
+      "newWindow": "New Window",
+      "newDocument": "New Document",
+      "moveTabToNewWindow": "Move Tab to New Window",
+      "moveTabToWindow": "Move Tab to Window",
+      "mergeAllWindows": "Merge All Windows"
     },
     "context": {
       "copyLink": "Copy Link",
@@ -124,6 +132,10 @@
       "unsavedManyMessage": "Do you want to save the changes made to {{count}} documents?",
       "unsavedDetail": "Your changes will be lost if you don’t save them.",
       "dontSave": "Don’t Save"
+    },
+    "tabs": {
+      "moveToNewWindow": "Move to New Window",
+      "moveToWindow": "Move to Window"
     }
   },
   "notice": {

@@ -1357,3 +1357,21 @@
     --focus-ring: var(--accent);
   }
 }
+
+/* --- Tabs between windows (lib/plusWindows.ts) ------------------------------ */
+/* The tab being dragged fades; once it leaves the window it reads as lifted out. */
+:root[data-platform] .document-tab[data-plus-dragging] {
+  opacity: 0.55;
+  cursor: grabbing;
+}
+
+:root[data-platform][data-plus-tab-torn] .document-tab[data-plus-dragging] {
+  opacity: 0.25;
+}
+
+/* A window that will receive the dragged tab rings its tab bar, or its toolbar when the tab
+   bar is hidden. */
+:root[data-platform][data-plus-drop-target] .plus-toolbar,
+:root[data-platform][data-plus-drop-target] .document-tabs::before {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}

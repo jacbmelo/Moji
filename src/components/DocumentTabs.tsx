@@ -2,6 +2,7 @@ import { memo, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconX } from './icons'
 import { showTabContextMenu } from '../lib/plusContextMenu'
+import { plusTabPointerDown } from '../lib/plusWindows'
 
 export interface DocumentTabItem {
   id: string
@@ -78,6 +79,8 @@ function DocumentTabsView({
           className={`document-tab ${activeId === tab.id ? 'document-tab--active' : ''}`}
           role="tab"
           aria-selected={activeId === tab.id}
+          // Moji Plus: a tab dragged out of the window moves to another one (see FORK.md).
+          onPointerDown={(event) => plusTabPointerDown(event, tab.id)}
           onMouseDown={(event) => {
             if (event.button === 1) {
               event.preventDefault()

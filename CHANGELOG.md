@@ -8,7 +8,15 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Several windows. Drag a tab out of the window to open it in a new window, or drop it on another window's toolbar or tab bar to move it there. The Window menu and the tab's context menu have Move Tab to New Window, Move Tab to Window and Merge All Windows. Moving a tab keeps its unsaved changes, its recovery draft and its reading position. Requested in #7.
+- Session restore reopens every window, each with its tabs, position, size, mode and outline. A session saved by an earlier version opens as one window.
+- A file is open in one window only: opening it again, from any place, shows the window that has it.
 - Linux: a pacman package (`.pkg.tar.zst`) for Arch Linux and derivatives, installed with `sudo pacman -U`. Like the deb, it has no update check. Thanks to @jvegaf for proposing it (#1, #2).
+
+### Changed
+
+- ⌘N/Ctrl+N opens a new window and New Document moves to ⌘T/Ctrl+T, as in browsers.
+- Quitting asks about unsaved changes in each window, starting with the one in front. Closing a window while others stay open asks about its unsaved changes as closing its tabs would.
 
 ## [1.5.2] - 2026-10-19 — based on Moji 1.0.7
 

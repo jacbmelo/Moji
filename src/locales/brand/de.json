@@ -41,7 +41,10 @@
   "settingsDialog": {
     "autoSave": "Neue Dokumente und nicht gespeicherte Änderungen zwischen Sitzungen behalten",
     "reopenFiles": "Geöffnete Dateien beim Start wieder öffnen",
-    "alwaysShowTabs": "Tableiste immer anzeigen"
+    "alwaysShowTabs": "Tableiste immer anzeigen",
+    "shortcutActions": {
+      "newWindow": "Neues Fenster"
+    }
   },
   "plus": {
     "edited": "Bearbeitet",
@@ -110,7 +113,12 @@
       "guide": "Markdown-Anleitung",
       "repository": "{{name}} auf GitHub",
       "exit": "Beenden",
-      "appMenu": "Menü"
+      "appMenu": "Menü",
+      "newWindow": "Neues Fenster",
+      "newDocument": "Neues Dokument",
+      "moveTabToNewWindow": "Tab in neues Fenster bewegen",
+      "moveTabToWindow": "Tab in Fenster bewegen",
+      "mergeAllWindows": "Alle Fenster zusammenführen"
     },
     "context": {
       "copyLink": "Link kopieren",
@@ -124,6 +132,10 @@
       "unsavedManyMessage": "Möchtest du die Änderungen an {{count}} Dokumenten sichern?",
       "unsavedDetail": "Deine Änderungen gehen verloren, wenn du sie nicht sicherst.",
       "dontSave": "Nicht sichern"
+    },
+    "tabs": {
+      "moveToNewWindow": "In neues Fenster bewegen",
+      "moveToWindow": "In Fenster bewegen"
     }
   },
   "notice": {

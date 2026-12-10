@@ -15,6 +15,7 @@ import {
   type WindowBounds
 } from './shared'
 import { sanitizeSession } from './ipcInput'
+import { sanitizeWindowSessions } from './plusSession'
 
 let cache: Settings | null = null
 
@@ -147,6 +148,7 @@ export function getSettings(): Settings {
       reopenFiles: typeof raw.reopenFiles === 'boolean' ? raw.reopenFiles : base.reopenFiles,
       alwaysShowTabs: typeof raw.alwaysShowTabs === 'boolean' ? raw.alwaysShowTabs : base.alwaysShowTabs,
       session: sanitizeSession(raw.session),
+      windowSessions: sanitizeWindowSessions(raw.windowSessions, sanitizeWindowBounds),
       viewMode: raw.viewMode === 'edit' ? 'edit' : base.viewMode,
       outlineVisible: typeof raw.outlineVisible === 'boolean' ? raw.outlineVisible : base.outlineVisible,
       windowMaximized: raw.windowMaximized === true,
@@ -178,6 +180,7 @@ export function updateSettings(patch: Partial<Settings>): Settings {
     reopenFiles: typeof merged.reopenFiles === 'boolean' ? merged.reopenFiles : true,
     alwaysShowTabs: merged.alwaysShowTabs === true,
     session: sanitizeSession(merged.session),
+    windowSessions: sanitizeWindowSessions(merged.windowSessions, sanitizeWindowBounds),
     viewMode: merged.viewMode === 'edit' ? 'edit' : 'view',
     outlineVisible: typeof merged.outlineVisible === 'boolean' ? merged.outlineVisible : true,
     windowMaximized: merged.windowMaximized === true,

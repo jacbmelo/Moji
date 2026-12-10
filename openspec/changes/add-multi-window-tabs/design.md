@@ -55,16 +55,18 @@ Fork rule: change upstream files as little as possible. New code goes in `plus*`
 - `pendingOpenPaths`;
 - `closePending`;
 - `watchedPaths`;
-- `openPaths` (paths and draft ids reported by the renderer);
-- `sessionEntry`;
+- `session` (its `PlusWindowSession`, including layout);
+- `adoptReady`, `allowClose`, `menu`, `tabBar`;
 - the bounds timer.
+
+The open paths of a window are its `watchedPaths`, which the renderer already reports through `watchDocuments`.
 
 App-level state stays at module level in `main.ts`: `quitting`, `forceQuit` and the export lock.
 
 Lookups:
 
-- `windowForSender(event)` serves IPC handlers.
-- `focusedMainWindow()` returns the focused main window, falling back to the most recently focused one. It serves file-open routing and menu actions that arrive without a sender.
+- `recordForSender(event)` serves IPC handlers.
+- `focusedRecord()` returns the focused main window, falling back to the most recently focused one. It serves file-open routing and menu actions that arrive without a sender.
 
 `createWindow` becomes `createMainWindow(init)`. It no longer resets app-level flags. A new window opening during a quit must not re-arm or cancel the quit (today it resets `forceQuit`/`pendingQuit`).
 
@@ -72,7 +74,7 @@ Lookups:
 
 ### A file lives in one window
 
-Main keeps the union of every window's `openPaths`. When a path is opened (dialog, drop, CLI, `open-file`, recent files) and another window already has it, main focuses that window and tells it to activate the tab. Nothing is read twice. This also means watcher baselines and drafts always have one owner. That removes the two-writers problem the inventory found (shared baseline hiding conflicts, draft ping-pong).
+Main keeps the union of every window's `openPaths`. When a path is opened (dialog, drop, CLI, `open-file`, recent files) and another window already has it, main focuses that window and does not read the file again: the `readPathStream` handler answers the reading window with `plus:open-elsewhere`, which preload turns into a cancelled read, and the owner window is revealed. Nothing is read twice. This also means watcher baselines and drafts always have one owner. That removes the two-writers problem the inventory found (shared baseline hiding conflicts, draft ping-pong).
 
 The renderer's own path de-dupe stays as it is.
 
@@ -87,15 +89,13 @@ A handoff moves a document from a source window to a target. The target is a new
    - `scrollLine`.
 
    This is the existing `DocumentInput` plus `externalChange`.
-2. The source sends `plus:handoff` with `{ transfer, target }`. The target is one of:
-   - `{ kind: 'new', screenPoint? }`
-   - `{ kind: 'window', id }`
-3. Main checks the sender and the transfer, then creates or looks up the target. It delivers `plus:adopt` once the target renderer is ready and waits for an ack. The target ack comes after `addDocuments` has run and the draft id is registered as its own.
-4. On ack, main moves the path from the source record to the target record and tells the source `plus:handoffDone`.
-5. The source removes the tab through a new `detachDocument` path. This path drops the tab without calling `removeDocumentDraft` and without asking about unsaved changes.
-6. If the target fails or closes before acking, main replies `plus:handoffFailed` and the source keeps the tab. Nothing is lost, because the source removes only after the ack.
+2. Before that, the source asks main for the target with `plus:prepareWindow` (`{ kind: 'new', screenX?, screenY? }` or `{ kind: 'window', id }`). Main creates or looks up the window and answers once its renderer has registered its adopt listener (`adoptReady`).
+3. The source invokes `plus:handoff` with `{ transfer, targetId }`. Main checks the sender and the transfer, delivers `plus:adopt` to the target and waits for `plus:adoptDone`, which comes after `addDocuments` has run. The wait times out after 30 s, and a target that closes fails it at once.
+4. On success, main moves the session entry from the source record to the target record and the invoke resolves `{ ok: true }`.
+5. The source removes the tab through `releaseDocument`, which drops it without calling `removeDocumentDraft` and without asking about unsaved changes.
+6. On failure the invoke resolves `{ ok: false }` and the source keeps the tab. Nothing is lost, because the source removes only after the ack.
 
-If the source window has no tabs left after the handoff, it closes. This is the browser behaviour for dragging the last tab into another window.
+If the source window has no tabs left after the handoff, it closes (`plus:closeEmptyWindow`). This is the browser behaviour for dragging the last tab into another window.
 
 The content crosses IPC as a string. The handoff is a one-off copy, and drafts are already bounded by storage, so documents of tens of MB are acceptable.
 
@@ -103,7 +103,7 @@ The content crosses IPC as a string. The handoff is a one-off copy, and drafts a
 
 HTML5 drag-and-drop is ruled out for two reasons. It would trigger the file-drop overlay, and it gives no reliable screen coordinates outside the window.
 
-Instead, `src/lib/plusTabDrag.ts` runs the drag:
+Instead, `src/lib/plusWindows.ts` runs the drag:
 
 1. A pointer-down hook on each tab in `DocumentTabs.tsx` starts it, followed by `setPointerCapture`.
 2. Below a 6 px threshold it stays a click.
@@ -122,38 +122,35 @@ On Wayland (`process.platform === 'linux'` with `XDG_SESSION_TYPE=wayland` or th
 
 ### Session: main is the single writer
 
-`settings.session` becomes `{ version: 2, windows: SessionWindow[], focusedIndex }`. A `SessionWindow` holds:
+As built, the upstream `settings.session` keeps its v1 shape and a new key holds the windows. This leaves the restore and write code in `App.tsx` untouched and lets a downgrade still reopen something.
+
+`settings.windowSessions` is a list of `PlusWindowSession` (`electron/plusWindowTypes.ts`), in window creation order. Each one holds:
 
 - `documents: SessionEntry[]`;
 - `activeIndex`;
 - `bounds?`;
 - `maximized?`;
 - `viewMode?`;
-- `outlineVisible?`.
+- `outlineVisible?`;
+- `focused?` (at most one window).
 
-`sanitizeSession` accepts the old flat `{ documents, activeIndex }` and wraps it as one window, using the global `windowBounds`/`windowMaximized`/`viewMode`/`outlineVisible`.
+`sanitizeWindowSessions` (`electron/plusSession.ts`) reuses `sanitizeSession` per window and caps the list at 32. When `windowSessions` is missing, `savedWindowSessions` wraps the old flat `session` as one window, using the global `windowBounds`/`windowMaximized`/`viewMode`/`outlineVisible`.
 
-Renderers stop writing `settings.session`. Each one sends its own entry through `plus:windowSession`, using the same debounce and triggers as today. Main stores it in the window's record and writes the merged list. Order follows window creation. `focusedIndex` is the last focused window.
+Main answers per window instead of adding a new channel:
 
-When a window closes outside a quit, its entry leaves the session. During a quit, entries are frozen once quitting starts, so windows closing one by one do not erase each other.
+- `getSettings` returns, for each main window, the settings with `session`, `viewMode` and `outlineVisible` taken from that window's record (`settingsForWindow`). The Settings window gets the global settings without `windowSessions`.
+- `getDrafts` returns only the drafts listed in the window's own session. The first restored window also gets the drafts not listed in any window, which keeps "no draft is ever lost" without duplicating them.
+- `setSettings` from a main window folds `session`, `viewMode` and `outlineVisible` into the window's record and drops `session` from the patch. Main then writes `windowSessions` and mirrors the focused window into `session`. A layout-only patch is not broadcast, so windows in different modes do not overwrite each other.
 
-Startup:
+When a window closes outside a quit, its entry leaves the list. During a quit (`forceQuit`), writes stop, so windows closing one by one do not erase each other. The last window's entry is written from its `close` event, while it still exists.
 
-1. Main creates one window per `SessionWindow`, with its bounds and maximized state.
-2. Each renderer calls `plus:windowInit` and gets one of these answers:
-   - `{ kind: 'restore', entry, adoptOrphanDrafts }`;
-   - `{ kind: 'adopt', transfer }`;
-   - `{ kind: 'empty' }`.
-3. Only the first restored window gets `adoptOrphanDrafts: true`. That window picks up drafts not listed in any window, which keeps today's "no draft is ever lost" guarantee without duplicating them.
-4. The window listed in `focusedIndex` is focused last.
+Startup creates one window per restorable entry, with its bounds and maximized state. An entry is restorable if it lists a draft, or a path while `reopenFiles` is on. If none is left, one empty window opens, as today. The focused entry is shown last and takes the files passed on the command line.
 
-A window whose entries would all be skipped is not recreated. This happens with `reopenFiles` off and no drafts. Main decides this before creating windows, from the grants and the draft manifest. If no window is left, one empty window opens, as today.
+The rule "never write the session before restoring it" stays per window, because each renderer runs the upstream restore against its own answers. A crashed renderer that reloads gets its own last entry.
 
-The rule "never write the session before restoring it" becomes per window. A renderer sends its entry only after it has applied its own init.
+`windowBounds`, `windowMaximized`, `viewMode` and `outlineVisible` remain global settings. They now mean "the last values used", and new empty windows start from them.
 
-A crashed renderer that reloads asks `plus:windowInit` again and gets its own last entry. It no longer gets the whole session.
-
-`windowBounds`, `windowMaximized`, `viewMode` and `outlineVisible` remain global settings. They now mean "the last values used", and new empty windows start from them. `usePlusSettingsSync` stops applying `viewMode` and `outlineVisible` from broadcasts, so windows in different modes no longer overwrite each other.
+Draft ids carry the window id: the renderer reads `?w=<id>` from its URL and `newDocumentId` returns `doc-w<id>-<ms>-<seq>`, which still matches `/^draft-[a-zA-Z0-9-]+$/` once prefixed.
 
 ### Closing a window vs quitting
 
@@ -194,11 +191,11 @@ The Mod+N/Mod+T swap is a habit change for existing users. It is listed in the c
 - **Watcher.** `watchDocuments` sets the sender's `watchedPaths`, and the watcher watches their union. Events go to the window whose `openPaths` holds the path. Closing a window drops only its paths. `documentWatcher.close()` runs only at quit.
 - **Open-many sessions.** A closing window clears only its own entries, and `cancelOpenMany` checks the sender.
 - **Export.** One export at a time across the app, as today. `cancelExport` only cancels an export started by the same sender.
-- **Draft ids.** Each renderer gets a window-unique salt through `plus:windowInit` and adds it to `newDocumentId`. Ids stay `draft-doc-<salt>-<ms>-<seq>`, which still matches `/^draft-[a-zA-Z0-9-]+$/`, and two windows can never mint the same id.
+- **Draft ids.** Each renderer reads its window id from the URL (`?w=<id>`) and adds it to `newDocumentId`. Ids become `draft-doc-w<id>-<ms>-<seq>`, which still matches `/^draft-[a-zA-Z0-9-]+$/`, and two windows can never mint the same id.
 
 ## Risks / Trade-offs
 
-- **Many one-line hooks in `main.ts` and `App.tsx` make upstream syncs harder.** Window logic sits in `plusWindows.ts` and `usePlusWindows.ts`, and every hook is listed in FORK.md "Ganchos no upstream".
+- **Many one-line hooks in `main.ts` and `App.tsx` make upstream syncs harder.** Window logic sits in `electron/plusWindows.ts`, `electron/plusSession.ts` and `src/lib/plusWindows.ts`, and every hook is listed in FORK.md "Ganchos no upstream".
 - **A handoff that fails half-way could lose or duplicate a document.** The source removes only after the target acks, and main moves path ownership in the same step. The worst case is a failed handoff that leaves the tab where it was.
 - **Pointer capture outside the window is not guaranteed on every platform and window manager.** The feature is checked on macOS, Windows, X11 and Wayland. If capture is lost the drag cancels, and the menu commands remain.
 - **Users lose undo history when moving a tab.** Accepted for now (non-goal). CodeMirror can serialize the history (`EditorState.toJSON` with `historyField`) if it is wanted later.

@@ -41,7 +41,10 @@
   "settingsDialog": {
     "autoSave": "Сохранять новые документы и несохранённые изменения между сеансами",
     "reopenFiles": "Открывать ранее открытые файлы при запуске",
-    "alwaysShowTabs": "Всегда показывать панель вкладок"
+    "alwaysShowTabs": "Всегда показывать панель вкладок",
+    "shortcutActions": {
+      "newWindow": "Новое окно"
+    }
   },
   "plus": {
     "edited": "Изменено",
@@ -110,7 +113,12 @@
       "guide": "Руководство по Markdown",
       "repository": "{{name}} на GitHub",
       "exit": "Выход",
-      "appMenu": "Меню"
+      "appMenu": "Меню",
+      "newWindow": "Новое окно",
+      "newDocument": "Новый документ",
+      "moveTabToNewWindow": "Переместить вкладку в новое окно",
+      "moveTabToWindow": "Переместить вкладку в окно",
+      "mergeAllWindows": "Объединить все окна"
     },
     "context": {
       "copyLink": "Скопировать ссылку",
@@ -124,6 +132,10 @@
       "unsavedManyMessage": "Сохранить изменения в документах ({{count}})?",
       "unsavedDetail": "Если не сохранить изменения, они будут потеряны.",
       "dontSave": "Не сохранять"
+    },
+    "tabs": {
+      "moveToNewWindow": "Переместить в новое окно",
+      "moveToWindow": "Переместить в окно"
     }
   },
   "notice": {

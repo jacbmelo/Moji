@@ -42,7 +42,9 @@ const SHORTCUT_SECTIONS: readonly ShortcutSection[] = [
   {
     key: 'file',
     items: [
-      { action: 'newDocument', keys: ['Ctrl', 'N'] },
+      // Moji Plus: Mod+T for a document, Mod+N for a window (see FORK.md).
+      { action: 'newDocument', keys: ['Ctrl', 'T'] },
+      { action: 'newWindow', keys: ['Ctrl', 'N'] },
       { action: 'open', keys: ['Ctrl', 'O'] },
       { action: 'save', keys: ['Ctrl', 'S'] },
       { action: 'saveAs', keys: ['Ctrl', 'Shift', 'S'] },

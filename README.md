@@ -56,8 +56,9 @@
 ### Documents and sessions
 
 - **Tabs** for several documents, with close others, close to the right, close saved, and close all.
+- **Several windows**: drag a tab out of the window to open it in a new one, or onto another window's toolbar or tab bar to move it there. The Window menu and the tab's context menu do the same, and Merge All Windows brings every tab back into one. ⌘N/Ctrl+N opens a window and ⌘T/Ctrl+T a new document. A file is open in one window only: opening it again shows the window that has it.
 - **Markdown and plain text**: besides `.md` and `.markdown`, Moji+ opens `.mdown`, `.mkd`, `.mkdn`, `.markdn`, and `.mdx` as Markdown, and `.txt` files exactly as written, without Markdown formatting.
-- **Session restore**: Moji+ reopens the tabs from last time, in the same order, each at the place where it was read, in the mode and layout you left.
+- **Session restore**: Moji+ reopens the windows and tabs from last time, in the same order, each at the place where it was read, in the mode and layout you left.
 - **Nothing lost**: new documents and unsaved changes are kept as recovery drafts between sessions; undoing every edit clears the unsaved-changes mark.
 - **Changes made by other apps**: an open file changed elsewhere reloads automatically, or, when it has unsaved edits or was deleted, Moji+ asks what to do. Saving never overwrites a change made elsewhere without asking.
 - **Large files** stream in and render incrementally; very large documents keep only the visible part on screen.
@@ -164,7 +165,7 @@ Moji+ keeps all its data in one folder per user, `moji-plus`:
 
 The folder contains:
 
-- `settings.json`: preferences, window size, position and maximized state, theme, language, recent files, the last folder used, the view mode and outline, and the tabs of the last session with each one's reading position.
+- `settings.json`: preferences, window size, position and maximized state, theme, language, recent files, the last folder used, the view mode and outline, and the windows and tabs of the last session, with each window's position and layout and each tab's reading position.
 - `drafts/`: recovery copies of untitled documents that were never saved to a file, and of unsaved changes to files.
 - Electron and Chromium caches (`Cache`, `GPUCache`, `Local Storage`, and others).
 
