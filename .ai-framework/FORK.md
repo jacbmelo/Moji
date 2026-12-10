@@ -79,7 +79,7 @@ Ganchos no upstream, a rever em cada sync:
 ## Versao
 
 - `version` do `package.json` e a versao do Moji Plus, independente da do Moji. `upstreamVersion` regista a versao do Moji em que o build se baseia e e atualizada pelo script de sincronizacao.
-- Ao preparar versao: atualizar `version` em `package.json` e `package-lock.json`, o titulo em `src/index.html`, no `README.md` a linha "Current version" e os links diretos de download (Windows `Moji-Plus.Setup.x.y.z.exe`, macOS `Moji-Plus-x.y.z-universal.dmg`, Linux `Moji-Plus-x.y.z-x86_64.AppImage` e `Moji-Plus-x.y.z-amd64.deb`, em `releases/download/vx.y.z/`, com o icone do instalador por cima e o link para a pagina de GitHub Releases por baixo), uma entrada no `CHANGELOG.md` (`## [x.y.z] - AAAA-MM-DD — based on Moji <upstreamVersion>`) e a `<release>` no metainfo do fork.
+- Ao preparar versao: atualizar `version` em `package.json` e `package-lock.json`, o titulo em `src/index.html`, no `README.md` a linha "Current version" e os links diretos de download (Windows `Moji-Plus.Setup.x.y.z.exe`, macOS `Moji-Plus-x.y.z-universal.dmg`, Linux `Moji-Plus-x.y.z-x86_64.AppImage`, `Moji-Plus-x.y.z-amd64.deb` e `Moji-Plus-x.y.z-x86_64.pkg.tar.zst`, em `releases/download/vx.y.z/`, com o icone do instalador por cima e o link para a pagina de GitHub Releases por baixo), uma entrada no `CHANGELOG.md` (`## [x.y.z] - AAAA-MM-DD — based on Moji <upstreamVersion>`) e a `<release>` no metainfo do fork.
 
 ## Sincronizacao com o upstream
 
@@ -103,3 +103,5 @@ As tags `vX.Y.Z` sao do Moji Plus. O remote `upstream` usa `tagOpt --no-tags` (a
 ## Publicar release
 
 Nao ha CI. Em cada plataforma: `GH_TOKEN=<token com acesso a jacbmelo/Moji> npm run dist:<win|linux|mac> -- --publish always`. O electron-builder cria/atualiza um draft em `jacbmelo/Moji`; criar a tag `vX.Y.Z` e publicar o draft quando Windows, Linux e macOS (incluindo `latest.yml`, `latest-linux.yml` e `latest-mac.yml`) estiverem carregados. Sem o `latest-mac.yml`, a verificacao de atualizacoes no macOS falha. O updater dos builds Moji Plus le apenas as releases de `jacbmelo/Moji`.
+
+No Linux, alem do AppImage e do deb do RULES.md, sai um pacote pacman para Arch (`pacman:` no `electron-builder.yml`): `.pkg.tar.zst` com compressao zstd (a maquina de build precisa do `zstd`), nome com `x86_64` fixo porque `${arch}` daria `x64`, a lista `depends` propria (a do electron-builder nomeia pacotes que ja nao existem no Arch) e o metainfo do fork mapeado em `fpm`, como no deb. Tal como o deb, nao verifica atualizacoes (`supportsAutomaticUpdates()` so aceita o AppImage). Rever a lista `depends` ao atualizar o Electron.

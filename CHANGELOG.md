@@ -6,6 +6,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Linux: a pacman package (`.pkg.tar.zst`) for Arch Linux and derivatives, installed with `sudo pacman -U`. Like the deb, it has no update check. Thanks to @jvegaf for proposing it (#1, #2).
+
 ## [1.5.2] - 2026-10-19 — based on Moji 1.0.7
 
 ### Added

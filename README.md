@@ -89,7 +89,7 @@ Download the file for your system from the links above or from [GitHub Releases]
 |---|---|
 | macOS (Apple silicon and Intel) | `Moji-Plus-<version>-universal.dmg` |
 | Windows (x64) | `Moji-Plus.Setup.<version>.exe` |
-| Linux (x64) | `Moji-Plus-<version>-x86_64.AppImage` or `Moji-Plus-<version>-amd64.deb` |
+| Linux (x64) | `Moji-Plus-<version>-x86_64.AppImage`, `Moji-Plus-<version>-amd64.deb` or `Moji-Plus-<version>-x86_64.pkg.tar.zst` |
 
 ### macOS
 
@@ -127,12 +127,18 @@ chmod +x Moji-Plus-<version>-x86_64.AppImage
 sudo apt install ./Moji-Plus-<version>-amd64.deb
 ```
 
-The deb package installs the app to `/opt/Moji Plus`, the `moji-plus` command, a menu entry, and the icons.
+**pacman** (Arch Linux and derivatives):
+
+```bash
+sudo pacman -U ./Moji-Plus-<version>-x86_64.pkg.tar.zst
+```
+
+The deb and pacman packages install the app to `/opt/Moji Plus`, the `moji-plus` command, a menu entry, and the icons.
 
 ## Updating
 
 - **Windows**, **macOS**, and **Linux AppImage**: Moji+ checks GitHub Releases. When a newer version exists, it shows a notice with a link to the release page, where you download the new file. On macOS, drag the new app into **Applications** to replace the old one; because the app is not signed, macOS asks you to allow it again (see [macOS](#macos)).
-- **Linux deb**: there is no update check. Download the new deb from GitHub Releases and install it over the current version.
+- **Linux deb** and **pacman**: there is no update check. Download the new package from GitHub Releases and install it over the current version.
 
 Your settings are kept.
 
@@ -144,6 +150,7 @@ Removing the app keeps your settings and recovered drafts. To remove them as wel
 - **Windows**: **Settings > Apps > Installed apps**, find **Moji Plus**, and choose **Uninstall**. You can also run `Uninstall Moji Plus.exe` from the installation folder.
 - **Linux AppImage**: delete the `.AppImage` file.
 - **Linux deb**: `sudo apt remove moji-plus`.
+- **Linux pacman**: `sudo pacman -R moji-plus`.
 
 ### Removing settings and data
 
