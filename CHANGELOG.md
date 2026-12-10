@@ -6,6 +6,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-10 — based on Moji 1.0.7
+
 ### Added
 
 - Several windows. Drag a tab out of the window to open it in a new window, or drop it on another window's toolbar or tab bar to move it there. The Window menu and the tab's context menu have Move Tab to New Window, Move Tab to Window and Merge All Windows. Moving a tab keeps its unsaved changes, its recovery draft and its reading position. Requested in #7.
