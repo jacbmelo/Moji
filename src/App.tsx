@@ -649,6 +649,11 @@ export function App(): JSX.Element {
 
       setDocuments(nextDocs)
       setActiveDocId(nextActiveId)
+      // Moji Plus: `stateRef` only catches up on the next render, so a second call before it (files
+      // opened at once from the command line or the OS) would rebuild from the old list and drop
+      // this one's documents. Derived fields (`activeDoc`, `hasDoc`) still wait for the render.
+      stateRef.current.documents = nextDocs
+      stateRef.current.activeDocId = nextActiveId
        // Very large editable documents open in the editor. Preview remains an
        // explicit action, avoiding an immediate full Markdown parse on open.
        const deferPreview = nextMode === 'view' && addedDocs.some(

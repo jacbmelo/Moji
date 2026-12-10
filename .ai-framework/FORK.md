@@ -58,6 +58,7 @@ Ganchos no upstream, a rever em cada sync:
 - `electron/shared.ts` (campo `windowSessions` em `Settings`) e `electron/settings.ts` (`sanitizeWindowSessions` em `getSettings`/`updateSettings`).
 - `electron/preload.ts`: `api.plusWindows` e o erro `plus:open-elsewhere` passado a leitura cancelada.
 - `src/App.tsx` (varias janelas): `newDocumentId` com `plusDocumentIdPrefix`; `openPaths` salta leituras canceladas; `closeDocuments` devolve `Promise<boolean>`; o adaptador `usePlusWindows({...})` (`takeDocument`, `releaseDocument`, `adoptDocument`); ⌘N/Ctrl+N abre janela e ⌘T/Ctrl+T documento novo no handler de teclas; acoes de janela em `usePlusMenu`.
+- `src/App.tsx` (`addDocuments`): atualiza `stateRef.current.documents` e `activeDocId` logo apos o `setDocuments`, para uma segunda chamada antes do render (varios ficheiros abertos ao mesmo tempo pela linha de comandos ou pelo sistema) nao reconstruir a partir da lista antiga e perder documentos (#11). Bug tambem presente no Moji original: candidata a PR para o upstream.
 - `src/components/DocumentTabs.tsx`: `onPointerDown` chama `plusTabPointerDown` (arrastar separadores).
 - `src/components/SettingsDialog.tsx`: atalhos `newDocument` (Ctrl+T) e `newWindow` (Ctrl+N).
 - `electron/main.ts`: `vibrancy` e `trafficLightPosition` no macOS, `windowBackgroundColor()` transparente no macOS, `isTrustedSender(event, channel)`, os handlers `plus:*` em `registerIpc()`, `installEditContextMenu`, `configureAboutPanel()`, o broadcast em `setSettings` e `loadRenderer()`.
