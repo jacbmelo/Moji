@@ -18,6 +18,7 @@ import {
 import { patchMermaidFlowcharts } from '../lib/mermaid'
 import { beginRendererMeasure, captureRendererMemory, recordRendererMeasure, recordRendererObservation } from '../lib/performanceMetrics'
 import { MermaidDiagramDialog, type DiagramContent } from './MermaidDiagramDialog'
+import { plusFontFamilyCss } from '../lib/plusFonts'
 
 interface PreviewProps {
   html: string
@@ -652,7 +653,8 @@ export function Preview({
           ref={bodyRef}
           className={`markdown-body markdown-body--virtual ${settings.previewFluidWidth ? 'markdown-body--fluid' : ''}`}
           style={{
-            fontFamily: settings.previewFontFamily,
+            // Moji Plus: quoted, with the sans-serif stack as fallback (see FORK.md).
+            fontFamily: plusFontFamilyCss(settings.previewFontFamily),
             fontSize: `${settings.previewFontSize}px`,
             lineHeight: settings.previewLineHeight,
             '--reading-width': `${settings.previewWidth}%`
@@ -687,7 +689,8 @@ export function Preview({
           ref={bodyRef}
           className={`markdown-body ${settings.previewFluidWidth ? 'markdown-body--fluid' : ''}`}
           style={{
-            fontFamily: settings.previewFontFamily,
+            // Moji Plus: quoted, with the sans-serif stack as fallback (see FORK.md).
+            fontFamily: plusFontFamilyCss(settings.previewFontFamily),
             fontSize: `${settings.previewFontSize}px`,
             lineHeight: settings.previewLineHeight,
             '--reading-width': `${settings.previewWidth}%`

@@ -136,6 +136,14 @@
     "tabs": {
       "moveToNewWindow": "Mover para nova janela",
       "moveToWindow": "Mover para janela"
+    },
+    "fonts": {
+      "installed": "Tipos de letra instalados",
+      "notInstalled": "{{name}} (não instalado)",
+      "sample": "Ágil e veloz, o lince saltou o muro do jardim às três da tarde.",
+      "default": "Predefinido",
+      "monospaced": "Monoespaçados",
+      "other": "Outros tipos de letra"
     }
   },
   "notice": {

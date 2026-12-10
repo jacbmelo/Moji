@@ -47,8 +47,9 @@
 
 - **Preview**: sanitized Markdown with tables, task lists, footnotes, definition lists, subscript and superscript, highlight and insert marks, emoji shortcodes, KaTeX math (`$…$` and `$$…$$`), linkified URLs, syntax-highlighted code with copy buttons, and YAML front matter shown as a highlighted block.
 - **Mermaid diagrams and images**: every fenced `mermaid` block renders as a diagram (flowcharts, sequence, Gantt, class, ER, state, journey). Click a diagram or image to inspect it with zoom, drag, a minimap, and PNG export.
-- **Editor**: CodeMirror 6 with line numbers, undo history, wrapping, and Markdown formatting shortcuts.
+- **Editor**: CodeMirror 6 in any installed font, with line numbers, undo history, wrapping, and Markdown formatting shortcuts.
 - **Live preview**: a resizable split view keeps the rendered document beside the source while you edit, scrolling both panes together.
+- **Reading typography**: the preview font can be any font installed on your system, with a sample in Settings, plus the font size, line height and reading width.
 - **Outline**: a collapsible heading tree in preview and editor, which follows your reading position and can be navigated with the arrow keys.
 - **Search and replace** across the visible text, with the active match and the match count.
 - **Markdown guide**: a localized reference opened from the status bar, with each example's source beside its result.

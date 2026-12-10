@@ -136,6 +136,14 @@
     "tabs": {
       "moveToNewWindow": "移到新視窗",
       "moveToWindow": "移到視窗"
+    },
+    "fonts": {
+      "installed": "已安裝的字型",
+      "notInstalled": "{{name}}（未安裝）",
+      "sample": "敏捷的棕色狐狸跳過了懶狗。",
+      "default": "預設",
+      "monospaced": "等寬",
+      "other": "其他字型"
     }
   },
   "notice": {

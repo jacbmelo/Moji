@@ -13,6 +13,7 @@ import { collectDraftEdits } from '../lib/draftEdits'
 import { EDITOR_INDENT_UNIT, indentWithTab, outdentWithShiftTab } from '../lib/editorIndent'
 import { plusScrollInset } from '../lib/plusScrollInset'
 import type { OutlineItem } from '../lib/outline'
+import { plusFontFamilyCss } from '../lib/plusFonts'
 
 interface EditorProps {
   documentId: string
@@ -21,6 +22,8 @@ interface EditorProps {
   readOnly: boolean
   theme: Theme
   fontSize: number
+  /** Moji Plus: `settings.editorFontFamily`, empty for the theme's monospaced stack (see FORK.md). */
+  fontFamily?: string
   searchTerm: string
   activeSearchIndex: number | null
   highlightActive: boolean
@@ -416,7 +419,7 @@ function countIdleStats(state: EditorState): EditorIdleStats {
 }
 
 /** CodeMirror 6 Markdown source editor with theme-aware styling. */
-export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ documentId, documentIds, value, readOnly, theme, fontSize, searchTerm, activeSearchIndex, highlightActive, headingToReveal, outlineVisible, onSearchMatchCountChange, onChange, onEdits, onIdleStatsChange, onOutlineChange, onBlur, onVisibleLineChange }, ref): JSX.Element {
+export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ documentId, documentIds, value, readOnly, theme, fontSize, fontFamily = '', searchTerm, activeSearchIndex, highlightActive, headingToReveal, outlineVisible, onSearchMatchCountChange, onChange, onEdits, onIdleStatsChange, onOutlineChange, onBlur, onVisibleLineChange }, ref): JSX.Element {
   const hostRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
   const stateCacheRef = useRef(new Map<string, EditorState>())
@@ -627,7 +630,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ do
   // Font size comes from CSS, so CodeMirror has to re-measure line heights itself.
   useEffect(() => {
     viewRef.current?.requestMeasure()
-  }, [fontSize])
+  }, [fontSize, fontFamily])
 
   // Reconfigure only the theme when it changes.
   useEffect(() => {
@@ -687,5 +690,5 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ do
     view.focus()
   }, [headingToReveal])
 
-  return <div className="editor-pane pane" ref={hostRef} style={{ '--editor-font-size': `${fontSize}px` } as CSSProperties} />
+  return <div className="editor-pane pane" ref={hostRef} style={{ '--editor-font-size': `${fontSize}px`, '--plus-editor-font': plusFontFamilyCss(fontFamily, 'var(--font-mono)') } as CSSProperties} />
 })

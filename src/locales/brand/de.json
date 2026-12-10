@@ -136,6 +136,14 @@
     "tabs": {
       "moveToNewWindow": "In neues Fenster bewegen",
       "moveToWindow": "In Fenster bewegen"
+    },
+    "fonts": {
+      "installed": "Installierte Schriften",
+      "notInstalled": "{{name}} (nicht installiert)",
+      "sample": "Victor jagt zwölf Boxkämpfer quer über den großen Sylter Deich.",
+      "default": "Standard",
+      "monospaced": "Nichtproportional",
+      "other": "Weitere Schriften"
     }
   },
   "notice": {

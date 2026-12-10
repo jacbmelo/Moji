@@ -3,6 +3,8 @@ import markdownCss from '../styles/markdown.css?inline'
 import plusMarkdownCss from '../styles/plus-markdown.css?inline'
 import katexCss from 'virtual:katex-fonts-css'
 import type { Theme } from '../../electron/shared'
+// Moji Plus: any installed font, quoted and escaped instead of stripped (see FORK.md).
+import { plusFontFamilyCss } from './plusFonts'
 
 const PRINT_CSS = `
   /* theme.css gives :root the app's dark color-scheme, and Chromium paints the @page margin
@@ -46,12 +48,6 @@ export interface ExportTypography {
   lineHeight: number
 }
 
-/** Keep a hand-edited settings.json from breaking out of the generated rule below. */
-function cssFontFamily(fontFamily: string): string {
-  const safe = fontFamily.replace(/[^A-Za-z0-9 ,'"-]/g, '').trim()
-  return safe || 'Inter'
-}
-
 /**
  * The preview applies typography as an inline style on `.markdown-body`, and the base
  * font lives in `app.css`, which is not inlined here. Without this rule the export has
@@ -60,7 +56,7 @@ function cssFontFamily(fontFamily: string): string {
 function typographyCss({ fontFamily, fontSize, lineHeight }: ExportTypography): string {
   return `
   .markdown-body {
-    font-family: ${cssFontFamily(fontFamily)}, var(--font-sans);
+    font-family: ${plusFontFamilyCss(fontFamily)};
     font-size: ${fontSize}px;
     line-height: ${lineHeight};
   }

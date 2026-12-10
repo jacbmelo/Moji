@@ -136,6 +136,14 @@
     "tabs": {
       "moveToNewWindow": "नई विंडो में ले जाएँ",
       "moveToWindow": "विंडो में ले जाएँ"
+    },
+    "fonts": {
+      "installed": "इंस्टॉल किए गए फ़ॉन्ट",
+      "notInstalled": "{{name}} (इंस्टॉल नहीं है)",
+      "sample": "यह चुने गए फ़ॉन्ट में एक नमूना वाक्य है।",
+      "default": "डिफ़ॉल्ट",
+      "monospaced": "मोनोस्पेस",
+      "other": "अन्य फ़ॉन्ट"
     }
   },
   "notice": {

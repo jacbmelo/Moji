@@ -136,6 +136,14 @@
     "tabs": {
       "moveToNewWindow": "新規ウインドウに移動",
       "moveToWindow": "ウインドウに移動"
+    },
+    "fonts": {
+      "installed": "インストール済みのフォント",
+      "notInstalled": "{{name}}（未インストール）",
+      "sample": "いろはにほへと ちりぬるを わかよたれそ つねならむ",
+      "default": "デフォルト",
+      "monospaced": "等幅",
+      "other": "その他のフォント"
     }
   },
   "notice": {

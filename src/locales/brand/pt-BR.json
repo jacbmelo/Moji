@@ -136,6 +136,14 @@
     "tabs": {
       "moveToNewWindow": "Mover para Nova Janela",
       "moveToWindow": "Mover para Janela"
+    },
+    "fonts": {
+      "installed": "Fontes instaladas",
+      "notInstalled": "{{name}} (não instalada)",
+      "sample": "À noite, vovô Kowalsky vê o ímã cair no pé do pinguim.",
+      "default": "Padrão",
+      "monospaced": "Monoespaçadas",
+      "other": "Outras fontes"
     }
   },
   "notice": {

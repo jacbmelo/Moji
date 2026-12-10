@@ -2777,6 +2777,7 @@ export function App(): JSX.Element {
                       readOnly={activeDoc.readOnly}
                       theme={mdTheme}
                       fontSize={settings.editorFontSize}
+                      fontFamily={settings.editorFontFamily}
                       searchTerm={debouncedSearchTerm}
                       activeSearchIndex={activeSearchIndex}
                       highlightActive={activeSearchIndex !== null}
