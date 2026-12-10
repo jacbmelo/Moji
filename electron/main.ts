@@ -78,6 +78,7 @@ import {
 } from './plusWindows'
 import { focusedSessionState, savedWindowSessions } from './plusSession'
 import { PLUS_OPEN_ELSEWHERE, PLUS_WINDOW_IPC, type PlusDocumentTransfer, type PlusWindowSession } from './plusWindowTypes'
+import { closeTabGhost, hideTabGhost, moveTabGhost, sanitizeTabGhostStart, startTabGhost } from './plusTabGhost'
 
 // Moji Plus: several main windows live in the registry (plusWindows.ts); see FORK.md.
 /** Files an open reached main before any window existed. They go to the first focused window. */
@@ -1492,10 +1493,25 @@ function registerPlusWindowIpc(): void {
     if (record) record.tabBar = sanitizeTabBarRect(value)
   })
 
+  handleFromRenderer(PLUS_WINDOW_IPC.tabDragStart, async (event, value: unknown): Promise<void> => {
+    const source = recordForSender(event.sender)
+    const start = sanitizeTabGhostStart(value)
+    // Without window positions (Wayland) the ghost could not follow the pointer.
+    if (!source || !start || !canHitTestWindows()) return
+    await startTabGhost(source.win, start)
+  })
+
+  onFromRenderer(PLUS_WINDOW_IPC.tabDragInside, (event): void => {
+    if (recordForSender(event.sender)) hideTabGhost()
+  })
+
   onFromRenderer(PLUS_WINDOW_IPC.tabDragMove, (event, screenX: unknown, screenY: unknown): void => {
     const source = recordForSender(event.sender)
     if (!source || typeof screenX !== 'number' || typeof screenY !== 'number') return
-    setDropHint(source, windowUnderPoint(screenX, screenY, source))
+    const hit = windowUnderPoint(screenX, screenY, source)
+    setDropHint(source, hit)
+    // Over a window that would take the tab, only the tab follows; elsewhere, a new window would.
+    moveTabGhost(screenX, screenY, hit !== null)
   })
 
   handleFromRenderer(PLUS_WINDOW_IPC.tabDragEnd, (event, value: unknown) => {
@@ -1503,6 +1519,7 @@ function registerPlusWindowIpc(): void {
     if (!source || !value || typeof value !== 'object') return null
     const { screenX, screenY, outside, cancel } = value as Record<string, unknown>
     setDropHint(source, null)
+    closeTabGhost()
     if (cancel === true || typeof screenX !== 'number' || typeof screenY !== 'number') return null
     const hit = windowUnderPoint(screenX, screenY, source)
     if (hit) return { kind: 'window', id: hit.record.id }

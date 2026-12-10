@@ -13,6 +13,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A file is open in one window only: opening it again, from any place, shows the window that has it.
 - The preview font can be any font installed on the system: Settings › Preview lists them after the built-in choices, with a sample line in the chosen font. A saved font that is no longer installed is marked as such, and the preview falls back to the default font instead of a serif. Requested in #8.
 - The source editor font can be chosen too, in Settings › Editor: the default monospaced font, the monospaced fonts installed on the system, listed first, or any other font, with a sample line.
+- Dragging a tab shows where it goes: a copy of the tab follows the pointer inside the window and slides back if the drag is cancelled; outside the window, a floating preview shows the tab's title and a thumbnail of its document, and shrinks to the title over another window. The dragged tab becomes the active one, as in browsers.
 - Linux: a pacman package (`.pkg.tar.zst`) for Arch Linux and derivatives, installed with `sudo pacman -U`. Like the deb, it has no update check. Thanks to @jvegaf for proposing it (#1, #2).
 
 ### Changed

@@ -84,6 +84,10 @@ export const PLUS_WINDOW_IPC = {
   closeEmptyWindow: 'plus:close-empty-window',
   /** Renderer -> main: the tab bar's rectangle, whenever it changes. */
   tabBarRect: 'plus:tab-bar-rect',
+  /** Renderer -> main (invoke): a tab drag started; resolves once main has the picture that follows it outside. */
+  tabDragStart: 'plus:tab-drag-start',
+  /** Renderer -> main: the dragged tab is back inside its window; hide that picture. */
+  tabDragInside: 'plus:tab-drag-inside',
   /** Renderer -> main: a torn-off tab is at this screen point. */
   tabDragMove: 'plus:tab-drag-move',
   /** Renderer -> main (invoke): the drag ended here; resolves with where the tab should go. */

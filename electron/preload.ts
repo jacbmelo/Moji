@@ -240,6 +240,8 @@ const api = {
     adoptDone: (id: string, ok: boolean): void => ipcRenderer.send(PLUS_WINDOW_IPC.adoptDone, id, ok),
     closeEmptyWindow: (): void => ipcRenderer.send(PLUS_WINDOW_IPC.closeEmptyWindow),
     setTabBarRect: (rect: PlusTabBarRect | null): void => ipcRenderer.send(PLUS_WINDOW_IPC.tabBarRect, rect),
+    tabDragStart: (start: { title: string; dark: boolean }): Promise<void> => ipcRenderer.invoke(PLUS_WINDOW_IPC.tabDragStart, start),
+    tabDragInside: (): void => ipcRenderer.send(PLUS_WINDOW_IPC.tabDragInside),
     tabDragMove: (screenX: number, screenY: number): void => ipcRenderer.send(PLUS_WINDOW_IPC.tabDragMove, screenX, screenY),
     tabDragEnd: (end: { screenX: number; screenY: number; outside: boolean; cancel: boolean }): Promise<PlusHandoffTarget | null> =>
       ipcRenderer.invoke(PLUS_WINDOW_IPC.tabDragEnd, end),

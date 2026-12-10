@@ -1361,12 +1361,46 @@
 /* --- Tabs between windows (lib/plusWindows.ts) ------------------------------ */
 /* The tab being dragged fades; once it leaves the window it reads as lifted out. */
 :root[data-platform] .document-tab[data-plus-dragging] {
-  opacity: 0.55;
-  cursor: grabbing;
+  opacity: 0.35;
 }
 
-:root[data-platform][data-plus-tab-torn] .document-tab[data-plus-dragging] {
-  opacity: 0.25;
+:root[data-platform][data-plus-tab-dragging],
+:root[data-platform][data-plus-tab-dragging] * {
+  cursor: grabbing !important;
+}
+
+/* The tab that follows the pointer inside its window (plusWindows.ts). Outside the window,
+   main draws it instead (electron/plusTabGhost.ts). */
+.plus-tab-drag-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 10000;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 18px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--text-body);
+  font-weight: 500;
+  color: var(--text);
+  background: var(--track-active-bg);
+  border-radius: 999px;
+  box-shadow: var(--capsule-shadow), 0 6px 18px rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.plus-tab-drag-ghost--returning {
+  transition: transform 0.22s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Once the tab is torn off, the picture main shows outside the window takes over. */
+:root[data-plus-tab-torn] .plus-tab-drag-ghost {
+  opacity: 0;
 }
 
 /* A window that will receive the dragged tab rings its tab bar, or its toolbar when the tab
@@ -1399,4 +1433,9 @@
 
 .plus-font-sample--code {
   font-size: 13px;
+}
+
+/* The dark tab capsule is translucent; over the document the ghost needs a solid fill. */
+:root[data-theme='dark'] .plus-tab-drag-ghost {
+  background: #3a3a3c;
 }

@@ -37,7 +37,39 @@ export interface PlusWindowActions {
 const DRAG_THRESHOLD_PX = 6
 /** How far outside the window the pointer goes before the tab is torn off. */
 const TEAR_DISTANCE_PX = 24
-const MOVE_THROTTLE_MS = 40
+const MOVE_THROTTLE_MS = 16
+
+/**
+ * Resolves after a paint and, when the active document has just changed, once its preview has
+ * rendered (it waits on a debounce and a worker) and the page has stopped changing, after at most
+ * SETTLE_MAX_MS. An empty document, or no preview, simply waits the limit.
+ */
+const SETTLE_QUIET_MS = 50
+const SETTLE_MAX_MS = 600
+function settled(switched: boolean): Promise<void> {
+  const afterPaint = (resolve: () => void): number => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+  if (!switched) return new Promise((resolve) => afterPaint(resolve))
+  return new Promise((resolve) => {
+    let quiet = 0
+    let limit = 0
+    const observer = new MutationObserver(() => wait())
+    const done = (): void => {
+      clearTimeout(quiet)
+      clearTimeout(limit)
+      observer.disconnect()
+      afterPaint(resolve)
+    }
+    const wait = (): void => {
+      clearTimeout(quiet)
+      const preview = document.querySelector('.markdown-body')
+      if (preview && preview.textContent?.trim()) quiet = window.setTimeout(done, SETTLE_QUIET_MS)
+    }
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true })
+    limit = window.setTimeout(done, SETTLE_MAX_MS)
+    // The old document is still on screen until the first change.
+    requestAnimationFrame(() => requestAnimationFrame(wait))
+  })
+}
 
 let tabPointerDown: ((event: ReactPointerEvent<HTMLElement>, docId: string) => void) | null = null
 
@@ -203,6 +235,14 @@ export function usePlusWindows(adapter: PlusWindowsAdapter): PlusWindowActions {
       let torn = false
       let lastMove = 0
       const root = document.documentElement
+      // Where the pointer holds the tab, so the ghost keeps that grip.
+      const tabRect = tab.getBoundingClientRect()
+      const grabX = startX - tabRect.left
+      const grabY = startY - tabRect.top
+      let ghost: HTMLElement | null = null
+      const placeGhost = (e: PointerEvent): void => {
+        if (ghost) ghost.style.transform = `translate(${e.clientX - grabX}px, ${e.clientY - grabY}px)`
+      }
 
       const outside = (e: PointerEvent): boolean =>
         e.clientX < -TEAR_DISTANCE_PX ||
@@ -217,6 +257,7 @@ export function usePlusWindows(adapter: PlusWindowsAdapter): PlusWindowActions {
         window.removeEventListener('keydown', onKey, true)
         tab.removeAttribute('data-plus-dragging')
         root.removeAttribute('data-plus-tab-torn')
+        root.removeAttribute('data-plus-tab-dragging')
         if (tab.hasPointerCapture(pointerId)) tab.releasePointerCapture(pointerId)
       }
 
@@ -225,14 +266,37 @@ export function usePlusWindows(adapter: PlusWindowsAdapter): PlusWindowActions {
         if (!dragging) {
           if (Math.hypot(e.clientX - startX, e.clientY - startY) < DRAG_THRESHOLD_PX) return
           dragging = true
-          tab.setAttribute('data-plus-dragging', '')
+          root.setAttribute('data-plus-tab-dragging', '')
           // Keeps the pointer's events coming while it is outside the window.
           tab.setPointerCapture(pointerId)
+          // The dragged tab becomes the active one, as in browsers, so the thumbnail main takes for
+          // the picture outside the window shows its document. The drag feedback appears once that
+          // thumbnail is taken, so it is not in it.
+          const switched = adapterRef.current.activeDocumentId() !== docId
+          if (switched) tab.querySelector<HTMLElement>('.document-tab__label')?.click()
+          const title = tab.querySelector('.document-tab__title')?.textContent ?? tab.textContent ?? ''
+          const created = document.createElement('div')
+          created.className = 'plus-tab-drag-ghost'
+          created.textContent = title
+          created.style.width = `${tabRect.width}px`
+          created.style.height = `${tabRect.height}px`
+          ghost = created
+          void settled(switched)
+            .then(() => window.api.plusWindows.tabDragStart({ title, dark: root.dataset.theme === 'dark' }))
+            .catch(() => undefined)
+            .then(() => {
+              // The drag may have ended meanwhile.
+              if (ghost !== created) return
+              tab.setAttribute('data-plus-dragging', '')
+              document.body.append(created)
+            })
         }
+        placeGhost(e)
         const isOutside = outside(e)
         if (isOutside !== torn) {
           torn = isOutside
           root.toggleAttribute('data-plus-tab-torn', torn)
+          if (!torn) window.api.plusWindows.tabDragInside()
         }
         if (torn && plusWindowIdentity.canHitTest && e.timeStamp - lastMove >= MOVE_THROTTLE_MS) {
           lastMove = e.timeStamp
@@ -240,18 +304,38 @@ export function usePlusWindows(adapter: PlusWindowsAdapter): PlusWindowActions {
         }
       }
 
+      /** Back to the tab's place when it stays, gone at once when it leaves the window. */
+      const dropGhost = (stays: boolean): void => {
+        const element = ghost
+        ghost = null
+        if (!element) return
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        if (!stays || reduceMotion) {
+          element.remove()
+          return
+        }
+        const home = tab.getBoundingClientRect()
+        element.classList.add('plus-tab-drag-ghost--returning')
+        element.style.transform = `translate(${home.left}px, ${home.top}px)`
+        element.addEventListener('transitionend', () => element.remove(), { once: true })
+        setTimeout(() => element.remove(), 400)
+      }
+
       const finish = (e: PointerEvent | null, cancel: boolean): void => {
         cleanup()
-        if (!dragging) return
+        if (!dragging) {
+          dropGhost(false)
+          return
+        }
         // The click that ends a drag must not also select the tab.
         window.addEventListener('click', stopClick, true)
         setTimeout(() => window.removeEventListener('click', stopClick, true), 0)
         const end = { screenX: e?.screenX ?? 0, screenY: e?.screenY ?? 0, outside: e ? outside(e) : false, cancel }
         void window.api.plusWindows.tabDragEnd(end).then((target) => {
-          if (!target) return
           // A window's only tab dropped outside every window has nowhere new to go.
-          if (target.kind === 'new' && adapterRef.current.documentIds().length < 2) return
-          void handOffRef.current?.(docId, target)
+          const moves = target !== null && !(target.kind === 'new' && adapterRef.current.documentIds().length < 2)
+          dropGhost(!moves)
+          if (moves) void handOffRef.current?.(docId, target)
         })
       }
       const stopClick = (click: MouseEvent): void => click.stopPropagation()
