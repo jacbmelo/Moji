@@ -63,5 +63,5 @@
 - [x] 8.2 Update `.ai-framework/FORK.md`: behaviour, new hooks, and the RULES.md drag-drop note
 - [x] 8.3 Run `npm run verify`
 - [x] 8.4 Automated checks on macOS (CDP harness): move to new window and back, file open elsewhere, Merge All, session of two windows with a dirty document, close one window, simulated drag out, drop on another window, Escape
-- [ ] 8.5 Check by hand on macOS: real drag with the trackpad, quit with two windows with unsaved work (cancel in the second), close a window with unsaved work, recovery after a forced kill, upgrade from a 1.5.2 session
-- [ ] 8.6 Repeat the drag checks on Windows and on Linux (X11 and Wayland), and confirm the Wayland fallback
+- [x] 8.5 Check by hand on macOS: real drag with the trackpad, quit with two windows with unsaved work (cancel in the second), close a window with unsaved work, recovery after a forced kill, upgrade from a 1.5.2 session
+- [ ] 8.6 Repeat the drag checks on Windows and on Linux (X11 and Wayland), and confirm the Wayland fallback (deferred: not checked before merge; issues will be reported and fixed later)
