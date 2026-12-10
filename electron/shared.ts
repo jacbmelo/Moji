@@ -1,4 +1,6 @@
 // Types and constants shared between the main process, preload, and renderer.
+// Moji Plus: several windows (see FORK.md).
+import type { PlusWindowSession } from './plusWindowTypes'
 
 export type Theme = 'light' | 'dark'
 /** App-wide appearance: follow the OS or force one theme. */
@@ -73,6 +75,8 @@ export interface Settings {
   alwaysShowTabs: boolean
   /** Tabs open when the app was last used, so the next launch can restore them in order. */
   session?: SessionState
+  /** Moji Plus: every window of the last session; `session` keeps the focused one for older versions. */
+  windowSessions?: PlusWindowSession[]
   /** Preview or editor, as it was when the app was last used; restored with the session. */
   viewMode: ViewMode
   /** Show the outline sidebar. */

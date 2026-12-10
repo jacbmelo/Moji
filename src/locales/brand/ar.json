@@ -41,7 +41,10 @@
   "settingsDialog": {
     "autoSave": "الاحتفاظ بالمستندات الجديدة والتغييرات غير المحفوظة بين الجلسات",
     "reopenFiles": "إعادة فتح الملفات المفتوحة عند بدء التشغيل",
-    "alwaysShowTabs": "إظهار شريط علامات التبويب دائمًا"
+    "alwaysShowTabs": "إظهار شريط علامات التبويب دائمًا",
+    "shortcutActions": {
+      "newWindow": "نافذة جديدة"
+    }
   },
   "plus": {
     "edited": "مُعدَّل",
@@ -110,7 +113,12 @@
       "guide": "دليل Markdown",
       "repository": "{{name}} على GitHub",
       "exit": "خروج",
-      "appMenu": "القائمة"
+      "appMenu": "القائمة",
+      "newWindow": "نافذة جديدة",
+      "newDocument": "مستند جديد",
+      "moveTabToNewWindow": "نقل علامة التبويب إلى نافذة جديدة",
+      "moveTabToWindow": "نقل علامة التبويب إلى نافذة",
+      "mergeAllWindows": "دمج كل النوافذ"
     },
     "context": {
       "copyLink": "نسخ الرابط",
@@ -124,6 +132,10 @@
       "unsavedManyMessage": "هل تريد حفظ التغييرات التي أجريتها على {{count}} من المستندات؟",
       "unsavedDetail": "ستفقد تغييراتك إذا لم تحفظها.",
       "dontSave": "عدم الحفظ"
+    },
+    "tabs": {
+      "moveToNewWindow": "نقل إلى نافذة جديدة",
+      "moveToWindow": "نقل إلى نافذة"
     }
   },
   "notice": {

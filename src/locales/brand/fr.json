@@ -41,7 +41,10 @@
   "settingsDialog": {
     "autoSave": "Conserver les nouveaux documents et les modifications non enregistrées entre les sessions",
     "reopenFiles": "Rouvrir les fichiers ouverts au démarrage",
-    "alwaysShowTabs": "Toujours afficher la barre d’onglets"
+    "alwaysShowTabs": "Toujours afficher la barre d’onglets",
+    "shortcutActions": {
+      "newWindow": "Nouvelle fenêtre"
+    }
   },
   "plus": {
     "edited": "Modifié",
@@ -110,7 +113,12 @@
       "guide": "Guide Markdown",
       "repository": "{{name}} sur GitHub",
       "exit": "Quitter",
-      "appMenu": "Menu"
+      "appMenu": "Menu",
+      "newWindow": "Nouvelle fenêtre",
+      "newDocument": "Nouveau document",
+      "moveTabToNewWindow": "Déplacer l’onglet vers une nouvelle fenêtre",
+      "moveTabToWindow": "Déplacer l’onglet vers la fenêtre",
+      "mergeAllWindows": "Fusionner toutes les fenêtres"
     },
     "context": {
       "copyLink": "Copier le lien",
@@ -124,6 +132,10 @@
       "unsavedManyMessage": "Voulez-vous enregistrer les modifications apportées à {{count}} documents ?",
       "unsavedDetail": "Vos modifications seront perdues si vous ne les enregistrez pas.",
       "dontSave": "Ne pas enregistrer"
+    },
+    "tabs": {
+      "moveToNewWindow": "Déplacer vers une nouvelle fenêtre",
+      "moveToWindow": "Déplacer vers la fenêtre"
     }
   },
   "notice": {

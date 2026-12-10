@@ -53,6 +53,7 @@ import {
 import packageJson from '../package.json'
 import { usePlusWindowDocument } from './lib/plusWindow'
 import { usePlusMenu } from './lib/plusMenu'
+import { plusDocumentIdPrefix, usePlusWindows } from './lib/plusWindows'
 import { PlusSidebarSlot } from './components/PlusSidebarSlot'
 import { PlusTabsPill } from './components/PlusTabsPill'
 import { askExternalChangeNative, askUnsavedNative } from './lib/plusDialogs'
@@ -575,7 +576,8 @@ export function App(): JSX.Element {
   )
 
   const newDocumentId = useCallback(() => {
-    const id = `doc-${Date.now()}-${nextDocSeq.current}`
+    // Moji Plus: the window prefix keeps draft ids unique across windows.
+    const id = `doc-${plusDocumentIdPrefix}${Date.now()}-${nextDocSeq.current}`
     nextDocSeq.current += 1
     return id
   }, [])
@@ -1335,6 +1337,8 @@ export function App(): JSX.Element {
         const res = await window.api.readPath(path)
         finishMeasure({ sizeBytes: res.ok ? res.sizeBytes : 0 })
         if (res.ok) opened.push({ path: res.path, content: res.content, sizeProfile: res.sizeProfile })
+        // Moji Plus: already open in another window, which brought it forward.
+        else if (res.canceled) continue
         else {
           if (res.error === 'unsupported') flash(t('notice.unsupported'), true)
           else flash(t('notice.openFailed', { error: friendlyErrorMessage(res.error ?? '', t) }), true)
@@ -1612,21 +1616,22 @@ export function App(): JSX.Element {
   )
 
   const closeDocuments = useCallback(
-    async (ids: string[]) => {
+    // Moji Plus: resolves false when the user canceled or a draft could not be removed.
+    async (ids: string[]): Promise<boolean> => {
       const idSet = new Set(ids)
-      if (idSet.size === 0) return
+      if (idSet.size === 0) return true
 
       // Confirm each dirty document in the set; abort all if the user cancels.
       const dirtyDocs = stateRef.current.documents.filter(
         (doc) => idSet.has(doc.id) && needsUnsavedConfirmation(doc, stateRef.current.autoSave, 'close')
       )
       for (const doc of dirtyDocs) {
-        if ((await confirmUnsavedDocument(doc.id)) === 'cancel') return
+        if ((await confirmUnsavedDocument(doc.id)) === 'cancel') return false
       }
 
       const currentDocs = stateRef.current.documents
       const removed = await Promise.all(currentDocs.filter((doc) => idSet.has(doc.id)).map(removeDocumentDraft))
-      if (!removed.every(Boolean)) return
+      if (!removed.every(Boolean)) return false
       const nextDocs = currentDocs.filter((doc) => !idSet.has(doc.id))
       const survivorIds = new Set(nextDocs.map((doc) => doc.id))
 
@@ -1656,6 +1661,7 @@ export function App(): JSX.Element {
       setExportDialogFormat(null)
       setSettingsOpen(false)
       setAboutOpen(false)
+      return true
     },
     [confirmUnsavedDocument, removeDocumentDraft]
   )
@@ -1692,6 +1698,77 @@ export function App(): JSX.Element {
   const closeAllDocuments = useCallback(() => {
     void closeDocuments(stateRef.current.documents.map((doc) => doc.id))
   }, [closeDocuments])
+
+  // Moji Plus: tabs moving between windows (lib/plusWindows.ts, see FORK.md). The adapter is the
+  // only place that reaches into document state for it.
+  const plusWindows = usePlusWindows({
+    takeDocument: async (docId) => {
+      const s = stateRef.current
+      const doc = s.documents.find((item) => item.id === docId)
+      if (!doc) return null
+      const content = docId === s.activeDocId ? materializeEditorContent() ?? doc.content : doc.content
+      await flushPendingDrafts()
+      const draftInSync = s.autoSave && wantsDraft(doc) && (doc.draftSavedRevision === doc.revision || draftIsDirty(doc))
+      return {
+        path: doc.path,
+        title: doc.title,
+        content,
+        savedContent: doc.savedContent,
+        dirty: doc.revision !== doc.savedRevision,
+        draftId: doc.draftId,
+        draftInSync,
+        readOnly: doc.readOnly,
+        sizeProfile: doc.sizeProfile,
+        externalChange: doc.externalChange,
+        scrollLine: docScrollRef.current.get(docId)
+      }
+    },
+    releaseDocument: (docId) => {
+      const currentDocs = stateRef.current.documents
+      const index = currentDocs.findIndex((doc) => doc.id === docId)
+      if (index < 0) return currentDocs.length
+      const draftId = currentDocs[index].draftId
+      // The draft now belongs to the other window: forget its queued edits, never remove it.
+      if (draftId) pendingDraftEdits.current.delete(draftId)
+      docScrollRef.current.delete(docId)
+      const nextDocs = currentDocs.filter((doc) => doc.id !== docId)
+      setDocuments(nextDocs)
+      if (stateRef.current.activeDocId === docId) setActiveDocId(nextDocs[Math.min(index, nextDocs.length - 1)]?.id ?? null)
+      if (nextDocs.length === 0) setMode('view')
+      return nextDocs.length
+    },
+    adoptDocument: (transfer) => {
+      const s = stateRef.current
+      if (transfer.path === null && transfer.title) {
+        // Keep "Untitled N" names unique in this window too.
+        const base = t('app.untitled')
+        const seq = transfer.title === base ? 1 : Number(transfer.title.startsWith(`${base} `) ? transfer.title.slice(base.length + 1) : NaN)
+        if (Number.isInteger(seq) && seq > 0) nextUntitledSeq.current = Math.max(nextUntitledSeq.current, seq + 1)
+      }
+      materializeEditorContent()
+      addDocuments([{
+        path: transfer.path,
+        title: transfer.title ?? undefined,
+        content: transfer.content,
+        // A clean document's saved text is its content (normalized like any open); passing the
+        // stored copy would compare CRLF text against its normalized form and look edited.
+        ...(transfer.dirty ? { savedContent: transfer.savedContent, dirty: true } : {}),
+        draftId: transfer.draftId,
+        ...(transfer.draftInSync ? { draftSavedContent: transfer.content } : {}),
+        readOnly: transfer.readOnly,
+        sizeProfile: transfer.sizeProfile,
+        scrollLine: transfer.scrollLine
+      }], s.documents.length > 0 ? s.mode : settings.viewMode)
+      if (transfer.externalChange) {
+        const matches = (doc: DocumentState): boolean =>
+          transfer.draftId !== null ? doc.draftId === transfer.draftId : doc.path === transfer.path
+        setDocuments((prev) => prev.map((doc) => (matches(doc) ? { ...doc, externalChange: transfer.externalChange } : doc)))
+      }
+    },
+    closeAllDocuments: () => closeDocuments(stateRef.current.documents.map((doc) => doc.id)),
+    documentIds: () => stateRef.current.documents.map((doc) => doc.id),
+    activeDocumentId: () => stateRef.current.activeDocId
+  })
 
   const scrollToHeading = useCallback((id: string) => {
     if (mode === 'edit') {
@@ -2234,7 +2311,13 @@ export function App(): JSX.Element {
         selectAllInDocument(previewPaneRef.current)
         return
       }
+      // Moji Plus: Mod+N opens a window and Mod+T a new document, as in browsers (see FORK.md).
       if (key === 'n') {
+        event.preventDefault()
+        plusWindows.newWindow()
+        return
+      }
+      if (key === 't') {
         event.preventDefault()
         doNew()
         return
@@ -2499,6 +2582,10 @@ export function App(): JSX.Element {
     },
     {
       newDocument: doNew,
+      newWindow: plusWindows.newWindow,
+      moveTabToNewWindow: () => plusWindows.moveTabToNewWindow(),
+      moveTabToWindow: (windowId) => plusWindows.moveTabToWindow(windowId),
+      mergeAllWindows: plusWindows.mergeAllWindows,
       selectAll: () => selectAllInDocument(previewPaneRef.current),
       open: () => void doOpen(),
       openRecent,

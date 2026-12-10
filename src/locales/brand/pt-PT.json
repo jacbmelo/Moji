@@ -41,7 +41,10 @@
   "settingsDialog": {
     "autoSave": "Manter documentos novos e alterações por guardar entre sessões",
     "reopenFiles": "Reabrir os ficheiros abertos ao iniciar",
-    "alwaysShowTabs": "Mostrar sempre a barra de separadores"
+    "alwaysShowTabs": "Mostrar sempre a barra de separadores",
+    "shortcutActions": {
+      "newWindow": "Nova janela"
+    }
   },
   "plus": {
     "edited": "Editado",
@@ -110,7 +113,12 @@
       "guide": "Guia de Markdown",
       "repository": "{{name}} no GitHub",
       "exit": "Sair",
-      "appMenu": "Menu"
+      "appMenu": "Menu",
+      "newWindow": "Nova janela",
+      "newDocument": "Novo documento",
+      "moveTabToNewWindow": "Mover separador para nova janela",
+      "moveTabToWindow": "Mover separador para janela",
+      "mergeAllWindows": "Juntar todas as janelas"
     },
     "context": {
       "copyLink": "Copiar ligação",
@@ -124,6 +132,10 @@
       "unsavedManyMessage": "Pretende guardar as alterações feitas a {{count}} documentos?",
       "unsavedDetail": "As alterações serão perdidas se não as guardar.",
       "dontSave": "Não guardar"
+    },
+    "tabs": {
+      "moveToNewWindow": "Mover para nova janela",
+      "moveToWindow": "Mover para janela"
     }
   },
   "notice": {

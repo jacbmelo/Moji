@@ -41,7 +41,10 @@
   "settingsDialog": {
     "autoSave": "नए दस्तावेज़ और बिना सहेजे बदलाव सत्रों के बीच बनाए रखें",
     "reopenFiles": "शुरू होने पर खुली फ़ाइलें फिर से खोलें",
-    "alwaysShowTabs": "टैब बार हमेशा दिखाएँ"
+    "alwaysShowTabs": "टैब बार हमेशा दिखाएँ",
+    "shortcutActions": {
+      "newWindow": "नई विंडो"
+    }
   },
   "plus": {
     "edited": "संपादित",
@@ -110,7 +113,12 @@
       "guide": "Markdown मार्गदर्शिका",
       "repository": "GitHub पर {{name}}",
       "exit": "बाहर निकलें",
-      "appMenu": "मेनू"
+      "appMenu": "मेनू",
+      "newWindow": "नई विंडो",
+      "newDocument": "नया दस्तावेज़",
+      "moveTabToNewWindow": "टैब को नई विंडो में ले जाएँ",
+      "moveTabToWindow": "टैब को विंडो में ले जाएँ",
+      "mergeAllWindows": "सभी विंडो मर्ज करें"
     },
     "context": {
       "copyLink": "लिंक कॉपी करें",
@@ -124,6 +132,10 @@
       "unsavedManyMessage": "क्या आप {{count}} दस्तावेज़ों में किए गए बदलाव सहेजना चाहते हैं?",
       "unsavedDetail": "यदि आप इन्हें नहीं सहेजते, तो आपके बदलाव खो जाएँगे।",
       "dontSave": "न सहेजें"
+    },
+    "tabs": {
+      "moveToNewWindow": "नई विंडो में ले जाएँ",
+      "moveToWindow": "विंडो में ले जाएँ"
     }
   },
   "notice": {

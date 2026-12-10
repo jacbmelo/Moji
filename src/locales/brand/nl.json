@@ -41,7 +41,10 @@
   "settingsDialog": {
     "autoSave": "Nieuwe documenten en niet-opgeslagen wijzigingen tussen sessies bewaren",
     "reopenFiles": "Geopende bestanden opnieuw openen bij het starten",
-    "alwaysShowTabs": "Toon altijd de tabbladbalk"
+    "alwaysShowTabs": "Toon altijd de tabbladbalk",
+    "shortcutActions": {
+      "newWindow": "Nieuw venster"
+    }
   },
   "plus": {
     "edited": "Gewijzigd",
@@ -110,7 +113,12 @@
       "guide": "Markdown-handleiding",
       "repository": "{{name}} op GitHub",
       "exit": "Afsluiten",
-      "appMenu": "Menu"
+      "appMenu": "Menu",
+      "newWindow": "Nieuw venster",
+      "newDocument": "Nieuw document",
+      "moveTabToNewWindow": "Verplaats tab naar nieuw venster",
+      "moveTabToWindow": "Verplaats tab naar venster",
+      "mergeAllWindows": "Voeg alle vensters samen"
     },
     "context": {
       "copyLink": "Kopieer link",
@@ -124,6 +132,10 @@
       "unsavedManyMessage": "Wil je de wijzigingen in {{count}} documenten bewaren?",
       "unsavedDetail": "Als je ze niet bewaart, gaan je wijzigingen verloren.",
       "dontSave": "Bewaar niet"
+    },
+    "tabs": {
+      "moveToNewWindow": "Verplaats naar nieuw venster",
+      "moveToWindow": "Verplaats naar venster"
     }
   },
   "notice": {

@@ -25,6 +25,15 @@ import {
 import { DocumentTextDecoder } from './documentDecoder'
 import type { PlusMenuItem } from './plusMenu'
 import type { PlusMessageBox } from './plusWindow'
+import {
+  PLUS_OPEN_ELSEWHERE,
+  PLUS_WINDOW_IPC,
+  type PlusDocumentTransfer,
+  type PlusDropHint,
+  type PlusHandoffResult,
+  type PlusHandoffTarget,
+  type PlusTabBarRect
+} from './plusWindowTypes'
 
 /** No message (not even progress on a large file) for this long means main is never going to answer. */
 const READ_STREAM_INACTIVITY_TIMEOUT_MS = 15_000
@@ -79,7 +88,8 @@ function readDocumentStream(filePath: string): Promise<OpenResult> {
           )
           break
         case 'error':
-          settle({ ok: false, error: message.error })
+          // Moji Plus: the file is open in another window, which took it over; nothing to report.
+          settle(message.error === PLUS_OPEN_ELSEWHERE ? { ok: false, canceled: true } : { ok: false, error: message.error })
           break
       }
     }
@@ -213,6 +223,42 @@ const api = {
     const listener = (_e: unknown, settings: Settings): void => cb(settings)
     ipcRenderer.on(IPC.settingsChanged, listener)
     return () => ipcRenderer.removeListener(IPC.settingsChanged, listener)
+  },
+  /** Moji Plus: several windows and tabs moving between them (see FORK.md). */
+  plusWindows: {
+    newWindow: (): void => ipcRenderer.send(PLUS_WINDOW_IPC.newWindow),
+    prepareWindow: (target: PlusHandoffTarget): Promise<number | null> => ipcRenderer.invoke(PLUS_WINDOW_IPC.prepareWindow, target),
+    handoff: (transfer: PlusDocumentTransfer, target: PlusHandoffTarget): Promise<PlusHandoffResult> =>
+      ipcRenderer.invoke(PLUS_WINDOW_IPC.handoff, transfer, target),
+    onAdopt: (cb: (id: string, transfer: PlusDocumentTransfer) => void): (() => void) => {
+      const listener = (_e: unknown, id: string, transfer: PlusDocumentTransfer): void => cb(id, transfer)
+      ipcRenderer.on(PLUS_WINDOW_IPC.adopt, listener)
+      // Main holds documents for this window until it knows the listener is mounted.
+      ipcRenderer.send(PLUS_WINDOW_IPC.adoptReady)
+      return () => ipcRenderer.removeListener(PLUS_WINDOW_IPC.adopt, listener)
+    },
+    adoptDone: (id: string, ok: boolean): void => ipcRenderer.send(PLUS_WINDOW_IPC.adoptDone, id, ok),
+    closeEmptyWindow: (): void => ipcRenderer.send(PLUS_WINDOW_IPC.closeEmptyWindow),
+    setTabBarRect: (rect: PlusTabBarRect | null): void => ipcRenderer.send(PLUS_WINDOW_IPC.tabBarRect, rect),
+    tabDragMove: (screenX: number, screenY: number): void => ipcRenderer.send(PLUS_WINDOW_IPC.tabDragMove, screenX, screenY),
+    tabDragEnd: (end: { screenX: number; screenY: number; outside: boolean; cancel: boolean }): Promise<PlusHandoffTarget | null> =>
+      ipcRenderer.invoke(PLUS_WINDOW_IPC.tabDragEnd, end),
+    onDropHint: (cb: (hint: PlusDropHint) => void): (() => void) => {
+      const listener = (_e: unknown, hint: PlusDropHint): void => cb(hint)
+      ipcRenderer.on(PLUS_WINDOW_IPC.dropHint, listener)
+      return () => ipcRenderer.removeListener(PLUS_WINDOW_IPC.dropHint, listener)
+    },
+    mergeAllWindows: (): void => ipcRenderer.send(PLUS_WINDOW_IPC.mergeAllWindows),
+    onSendAllTabsTo: (cb: (id: number) => void): (() => void) => {
+      const listener = (_e: unknown, id: number): void => cb(id)
+      ipcRenderer.on(PLUS_WINDOW_IPC.sendAllTabsTo, listener)
+      return () => ipcRenderer.removeListener(PLUS_WINDOW_IPC.sendAllTabsTo, listener)
+    },
+    onWindowCloseRequest: (cb: () => void): (() => void) => {
+      const listener = (): void => cb()
+      ipcRenderer.on(PLUS_WINDOW_IPC.requestWindowClose, listener)
+      return () => ipcRenderer.removeListener(PLUS_WINDOW_IPC.requestWindowClose, listener)
+    }
   }
 }
 

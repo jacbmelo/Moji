@@ -41,7 +41,10 @@
   "settingsDialog": {
     "autoSave": "新規ドキュメントと未保存の変更をセッション間で保持",
     "reopenFiles": "起動時に開いていたファイルを再度開く",
-    "alwaysShowTabs": "タブバーを常に表示"
+    "alwaysShowTabs": "タブバーを常に表示",
+    "shortcutActions": {
+      "newWindow": "新規ウインドウ"
+    }
   },
   "plus": {
     "edited": "編集済み",
@@ -110,7 +113,12 @@
       "guide": "Markdown ガイド",
       "repository": "GitHub の{{name}}",
       "exit": "終了",
-      "appMenu": "メニュー"
+      "appMenu": "メニュー",
+      "newWindow": "新規ウインドウ",
+      "newDocument": "新規ドキュメント",
+      "moveTabToNewWindow": "タブを新規ウインドウに移動",
+      "moveTabToWindow": "タブをウインドウに移動",
+      "mergeAllWindows": "すべてのウインドウを結合"
     },
     "context": {
       "copyLink": "リンクをコピー",
@@ -124,6 +132,10 @@
       "unsavedManyMessage": "{{count}}個の書類に加えた変更を保存しますか?",
       "unsavedDetail": "保存しないと、変更内容は失われます。",
       "dontSave": "保存しない"
+    },
+    "tabs": {
+      "moveToNewWindow": "新規ウインドウに移動",
+      "moveToWindow": "ウインドウに移動"
     }
   },
   "notice": {
